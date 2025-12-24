@@ -8,7 +8,21 @@ class HelperClient: ObservableObject {
     @Published private(set) var isConnected: Bool = false
     @Published private(set) var isHelperInstalled: Bool = false
 
-    nonisolated(unsafe) private var connection: NSXPCConnection?
+    private let connectionLock = NSLock()
+    private var _connection: NSXPCConnection?
+
+    private var connection: NSXPCConnection? {
+        get {
+            connectionLock.lock()
+            defer { connectionLock.unlock() }
+            return _connection
+        }
+        set {
+            connectionLock.lock()
+            defer { connectionLock.unlock() }
+            _connection = newValue
+        }
+    }
 
     private init() {
         checkHelperInstalled()
@@ -158,7 +172,11 @@ class HelperClient: ObservableObject {
     nonisolated func setSleepPreventionSync(enabled: Bool) {
         let semaphore = DispatchSemaphore(value: 0)
 
-        guard let proxy = connection?.remoteObjectProxy as? HelperProtocol else {
+        connectionLock.lock()
+        let conn = _connection
+        connectionLock.unlock()
+
+        guard let proxy = conn?.remoteObjectProxy as? HelperProtocol else {
             return
         }
 
