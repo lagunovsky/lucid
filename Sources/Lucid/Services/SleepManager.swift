@@ -224,9 +224,4 @@ class SleepManager: ObservableObject {
         // Restore sleep on quit (sync to ensure completion before exit)
         helperClient.setSleepPreventionSync(enabled: false)
     }
-
-    deinit {
-        durationTimer?.invalidate()
-        policyTimer?.invalidate()
-    }
 }

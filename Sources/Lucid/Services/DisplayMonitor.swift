@@ -50,8 +50,4 @@ class DisplayMonitor: ObservableObject {
         }
         hasExternalDisplay = foundExternal
     }
-
-    deinit {
-        timer?.invalidate()
-    }
 }

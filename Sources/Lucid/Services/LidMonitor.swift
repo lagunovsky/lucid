@@ -59,8 +59,4 @@ class LidMonitor: ObservableObject {
 
         return (property as? Bool) ?? false
     }
-
-    deinit {
-        timer?.invalidate()
-    }
 }

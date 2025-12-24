@@ -66,8 +66,4 @@ class PowerMonitor: ObservableObject {
             onPowerSourceChanged?(isOnACPower)
         }
     }
-
-    deinit {
-        timer?.invalidate()
-    }
 }
