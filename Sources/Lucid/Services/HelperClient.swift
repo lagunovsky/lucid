@@ -10,6 +10,8 @@ class HelperClient: ObservableObject {
     @Published private(set) var isConnected: Bool = false
     @Published private(set) var isHelperInstalled: Bool = false
 
+    private let xpcTimeout: TimeInterval = 3.0
+
     private let connectionLock = NSLock()
     nonisolated(unsafe) private var _connection: NSXPCConnection?
 
@@ -134,52 +136,81 @@ class HelperClient: ObservableObject {
         isConnected = connected
     }
 
-    private func verifyConnection() async -> Bool {
+    private func withTimeout<T>(
+        seconds: TimeInterval,
+        defaultValue: T,
+        operation: @escaping (@escaping (T) -> Void) -> Void
+    ) async -> T {
         await withCheckedContinuation { continuation in
-            guard let proxy = connection?.remoteObjectProxyWithErrorHandler({ _ in
-                continuation.resume(returning: false)
-            }) as? HelperProtocol else {
-                continuation.resume(returning: false)
+            let lock = NSLock()
+            var didResume = false
+
+            let resumeOnce: (T) -> Void = { value in
+                lock.lock()
+                defer { lock.unlock() }
+                guard !didResume else { return }
+                didResume = true
+                continuation.resume(returning: value)
+            }
+
+            operation(resumeOnce)
+
+            Task {
+                try? await Task.sleep(for: .seconds(seconds))
+                resumeOnce(defaultValue)
+            }
+        }
+    }
+
+    private func withProxy<T>(
+        defaultValue: T,
+        timeout: TimeInterval? = nil,
+        operation: @escaping (HelperProtocol, @escaping (T) -> Void) -> Void
+    ) async -> T {
+        let timeoutSeconds = timeout ?? xpcTimeout
+        return await withTimeout(seconds: timeoutSeconds, defaultValue: defaultValue) { [weak self] resume in
+            guard let self else {
+                resume(defaultValue)
                 return
             }
+            guard let proxy = self.connection?.remoteObjectProxyWithErrorHandler({ _ in
+                resume(defaultValue)
+            }) as? HelperProtocol else {
+                resume(defaultValue)
+                return
+            }
+            operation(proxy, resume)
+        }
+    }
+
+    private func verifyConnection() async -> Bool {
+        await withProxy(defaultValue: false) { proxy, resume in
             proxy.getSleepPreventionStatus { _ in
-                continuation.resume(returning: true)
+                resume(true)
             }
         }
     }
 
     func setSleepPrevention(enabled: Bool) async -> Bool {
-        guard let proxy = connection?.remoteObjectProxy as? HelperProtocol else {
-            return false
-        }
-
-        return await withCheckedContinuation { continuation in
+        await withProxy(defaultValue: false) { proxy, resume in
             proxy.setSleepPrevention(enabled: enabled) { success, _ in
-                continuation.resume(returning: success)
+                resume(success)
             }
         }
     }
 
     func sleepDisplayNow() async -> Bool {
-        guard let proxy = connection?.remoteObjectProxy as? HelperProtocol else {
-            return false
-        }
-
-        return await withCheckedContinuation { continuation in
+        await withProxy(defaultValue: false) { proxy, resume in
             proxy.sleepDisplayNow { success, _ in
-                continuation.resume(returning: success)
+                resume(success)
             }
         }
     }
 
     func getSleepPreventionStatus() async -> Bool {
-        guard let proxy = connection?.remoteObjectProxy as? HelperProtocol else {
-            return false
-        }
-
-        return await withCheckedContinuation { continuation in
+        await withProxy(defaultValue: false) { proxy, resume in
             proxy.getSleepPreventionStatus { isEnabled in
-                continuation.resume(returning: isEnabled)
+                resume(isEnabled)
             }
         }
     }
@@ -192,7 +223,9 @@ class HelperClient: ObservableObject {
         let conn = _connection
         connectionLock.unlock()
 
-        guard let proxy = conn?.remoteObjectProxy as? HelperProtocol else {
+        guard let proxy = conn?.remoteObjectProxyWithErrorHandler({ _ in
+            semaphore.signal()
+        }) as? HelperProtocol else {
             return
         }
 
