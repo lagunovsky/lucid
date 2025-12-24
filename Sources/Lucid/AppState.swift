@@ -30,10 +30,22 @@ class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(selectedDuration.rawValue, forKey: "selectedDuration") }
     }
     @Published var criticalThreshold: Int {
-        didSet { UserDefaults.standard.set(criticalThreshold, forKey: "criticalThreshold") }
+        didSet {
+            // Ensure critical < low
+            if criticalThreshold >= lowThreshold {
+                criticalThreshold = max(1, lowThreshold - 1)
+            }
+            UserDefaults.standard.set(criticalThreshold, forKey: "criticalThreshold")
+        }
     }
     @Published var lowThreshold: Int {
-        didSet { UserDefaults.standard.set(lowThreshold, forKey: "lowThreshold") }
+        didSet {
+            // Ensure low > critical
+            if lowThreshold <= criticalThreshold {
+                lowThreshold = min(50, criticalThreshold + 1)
+            }
+            UserDefaults.standard.set(lowThreshold, forKey: "lowThreshold")
+        }
     }
     @Published var activateAtLaunch: Bool {
         didSet { UserDefaults.standard.set(activateAtLaunch, forKey: "activateAtLaunch") }
@@ -69,11 +81,15 @@ class AppState: ObservableObject {
             self.selectedDuration = .indefinitely
         }
 
-        self.criticalThreshold = defaults.object(forKey: "criticalThreshold") as? Int ?? 5
-        self.lowThreshold = defaults.object(forKey: "lowThreshold") as? Int ?? 20
-        self.activateAtLaunch = defaults.object(forKey: "activateAtLaunch") as? Bool ?? false
+        let savedCritical = defaults.integer(forKey: "criticalThreshold")
+        self.criticalThreshold = savedCritical > 0 ? savedCritical : 5
+
+        let savedLow = defaults.integer(forKey: "lowThreshold")
+        self.lowThreshold = savedLow > 0 ? savedLow : 20
+
+        self.activateAtLaunch = defaults.bool(forKey: "activateAtLaunch")
         self.activateOnPowerConnect = defaults.object(forKey: "activateOnPowerConnect") as? Bool ?? true
-        self.deactivateOnDisconnect = defaults.object(forKey: "deactivateOnDisconnect") as? Bool ?? false
+        self.deactivateOnDisconnect = defaults.bool(forKey: "deactivateOnDisconnect")
 
         // Restore activation end time if still in future
         if let savedEndTime = defaults.object(forKey: "activationEndTime") as? Date {
