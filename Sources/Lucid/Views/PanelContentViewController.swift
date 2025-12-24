@@ -477,10 +477,6 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    @objc private func quit() {
-        NSApplication.shared.terminate(nil)
-    }
-
     // MARK: - Divider
 
     private func createDivider() -> NSView {
