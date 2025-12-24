@@ -54,3 +54,11 @@ Sandboxed apps cannot execute `pmset` - the only reliable way to prevent sleep w
 Lucid uses a privileged helper tool to run `pmset -a disablesleep 1/0`. The helper communicates with the main app via XPC.
 
 When the lid is closed and no external display is connected, Lucid runs `pmset displaysleepnow` to turn off the built-in display while keeping the system awake.
+
+## Security
+
+The privileged helper only executes hardcoded `pmset` commands — no arbitrary code execution is possible.
+
+In release builds, the helper verifies that connecting clients are signed with the same Team ID. Debug builds (`./build.sh --debug`) skip this verification for local development.
+
+For production use, sign the app with your Apple Developer certificate.
