@@ -121,67 +121,37 @@ class HelperClient: ObservableObject {
     }
 
     func setSleepPrevention(enabled: Bool) async -> Bool {
-        await withCheckedContinuation { continuation in
-            var resumed = false
-            let resume: (Bool) -> Void = { value in
-                guard !resumed else { return }
-                resumed = true
-                continuation.resume(returning: value)
-            }
+        guard let proxy = connection?.remoteObjectProxy as? HelperProtocol else {
+            return false
+        }
 
-            guard let proxy = connection?.remoteObjectProxyWithErrorHandler({ _ in
-                resume(false)
-            }) as? HelperProtocol else {
-                resume(false)
-                return
-            }
-
+        return await withCheckedContinuation { continuation in
             proxy.setSleepPrevention(enabled: enabled) { success, _ in
-                resume(success)
+                continuation.resume(returning: success)
             }
         }
     }
 
     func sleepDisplayNow() async -> Bool {
-        await withCheckedContinuation { continuation in
-            var resumed = false
-            let resume: (Bool) -> Void = { value in
-                guard !resumed else { return }
-                resumed = true
-                continuation.resume(returning: value)
-            }
+        guard let proxy = connection?.remoteObjectProxy as? HelperProtocol else {
+            return false
+        }
 
-            guard let proxy = connection?.remoteObjectProxyWithErrorHandler({ _ in
-                resume(false)
-            }) as? HelperProtocol else {
-                resume(false)
-                return
-            }
-
+        return await withCheckedContinuation { continuation in
             proxy.sleepDisplayNow { success, _ in
-                resume(success)
+                continuation.resume(returning: success)
             }
         }
     }
 
     func getSleepPreventionStatus() async -> Bool {
-        await withCheckedContinuation { continuation in
-            var resumed = false
-            let resume: (Bool) -> Void = { value in
-                guard !resumed else { return }
-                resumed = true
-                continuation.resume(returning: value)
-            }
+        guard let proxy = connection?.remoteObjectProxy as? HelperProtocol else {
+            return false
+        }
 
-            guard let proxy = connection?.remoteObjectProxyWithErrorHandler({ _ in
-                resume(false)
-            }) as? HelperProtocol else {
-                resume(false)
-                return
-            }
-
+        return await withCheckedContinuation { continuation in
             proxy.getSleepPreventionStatus { isEnabled in
-                resume(isEnabled)
+                continuation.resume(returning: isEnabled)
             }
         }
     }
