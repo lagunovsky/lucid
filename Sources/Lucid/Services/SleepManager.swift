@@ -216,10 +216,8 @@ class SleepManager: ObservableObject {
     }
 
     func applicationWillTerminate() {
-        // Restore sleep on quit
-        Task {
-            _ = await helperClient.setSleepPrevention(enabled: false)
-        }
+        // Restore sleep on quit (sync to ensure completion before exit)
+        helperClient.setSleepPreventionSync(enabled: false)
     }
 
     deinit {

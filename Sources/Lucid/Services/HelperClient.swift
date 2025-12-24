@@ -8,7 +8,7 @@ class HelperClient: ObservableObject {
     @Published private(set) var isConnected: Bool = false
     @Published private(set) var isHelperInstalled: Bool = false
 
-    private var connection: NSXPCConnection?
+    nonisolated(unsafe) private var connection: NSXPCConnection?
     private let serviceName = "com.lucid.helper"
     private let helperPath = "/Library/PrivilegedHelperTools/com.lucid.helper"
 
@@ -154,5 +154,20 @@ class HelperClient: ObservableObject {
                 continuation.resume(returning: isEnabled)
             }
         }
+    }
+
+    /// Synchronous version for use in applicationWillTerminate
+    nonisolated func setSleepPreventionSync(enabled: Bool) {
+        let semaphore = DispatchSemaphore(value: 0)
+
+        guard let proxy = connection?.remoteObjectProxy as? HelperProtocol else {
+            return
+        }
+
+        proxy.setSleepPrevention(enabled: enabled) { _, _ in
+            semaphore.signal()
+        }
+
+        _ = semaphore.wait(timeout: .now() + 2.0)
     }
 }
