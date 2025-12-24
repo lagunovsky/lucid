@@ -87,13 +87,14 @@ class HoverRowView: NSView {
             removeTrackingArea(trackingArea)
         }
 
-        trackingArea = NSTrackingArea(
+        let newTrackingArea = NSTrackingArea(
             rect: bounds,
             options: [.mouseEnteredAndExited, .activeInActiveApp],
             owner: self,
             userInfo: nil
         )
-        addTrackingArea(trackingArea!)
+        trackingArea = newTrackingArea
+        addTrackingArea(newTrackingArea)
     }
 
     override func mouseEntered(with event: NSEvent) {
