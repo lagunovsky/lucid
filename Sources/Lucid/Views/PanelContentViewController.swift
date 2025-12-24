@@ -357,8 +357,9 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
 
         // Add helper row if advanced options shown
         if showAdvancedOptions {
-            helperStatusRow = createInfoRow(key: "helper", icon: "link", label: "Helper")
-            statusStack.addArrangedSubview(helperStatusRow!)
+            let row = createInfoRow(key: "helper", icon: "link", label: "Helper")
+            helperStatusRow = row
+            statusStack.addArrangedSubview(row)
         }
 
         // Update panel height
@@ -403,7 +404,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
 
         // Add install row if helper not installed
         if !helperClient.isHelperInstalled {
-            installRow = HoverRowView(
+            let row = HoverRowView(
                 title: "Install Helper…",
                 icon: "exclamationmark.triangle.fill",
                 iconColor: .systemYellow,
@@ -412,7 +413,8 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
                     self?.helperClient.installHelper()
                 }
             )
-            footerStack.insertArrangedSubview(installRow!, at: 0)
+            installRow = row
+            footerStack.insertArrangedSubview(row, at: 0)
         }
 
         return footerStack
@@ -437,7 +439,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
 
         // Add install row if helper not installed
         if !helperClient.isHelperInstalled {
-            installRow = HoverRowView(
+            let row = HoverRowView(
                 title: "Install Helper…",
                 icon: "exclamationmark.triangle.fill",
                 iconColor: .systemYellow,
@@ -446,15 +448,17 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
                     self?.helperClient.installHelper()
                 }
             )
-            footerStack.insertArrangedSubview(installRow!, at: 0)
+            installRow = row
+            footerStack.insertArrangedSubview(row, at: 0)
         }
         // Add uninstall row if helper is installed and advanced options shown
         else if showAdvancedOptions {
-            uninstallRow = HoverRowView(title: "Uninstall Helper…", action: { [weak self] in
+            let row = HoverRowView(title: "Uninstall Helper…", action: { [weak self] in
                 self?.helperClient.uninstallHelper()
                 self?.panel?.close()
             })
-            footerStack.insertArrangedSubview(uninstallRow!, at: 0)
+            uninstallRow = row
+            footerStack.insertArrangedSubview(row, at: 0)
         }
 
         // Update panel height
