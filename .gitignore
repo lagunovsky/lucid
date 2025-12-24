@@ -1,0 +1,14 @@
+# Build
+.build/
+Build/
+DerivedData/
+
+# Xcode user data (project files are auto-generated for SPM)
+xcuserdata/
+*.xcuserstate
+
+# macOS
+.DS_Store
+
+# Swift Package Manager
+.swiftpm/

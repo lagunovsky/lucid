@@ -1,0 +1,229 @@
+import Foundation
+import Combine
+
+@MainActor
+class SleepManager: ObservableObject {
+    static let shared = SleepManager()
+
+    private let helperClient = HelperClient.shared
+    private let powerMonitor = PowerMonitor.shared
+    private let displayMonitor = DisplayMonitor.shared
+    private let lidMonitor = LidMonitor.shared
+    private let appState = AppState.shared
+
+    private var cancellables = Set<AnyCancellable>()
+    private var durationTimer: Timer?
+    private var policyTimer: Timer?
+
+    private init() {
+        setupBindings()
+        setupMonitorCallbacks()
+        startPolicyTimer()
+    }
+
+    private func setupBindings() {
+        // Sync monitor states to AppState
+        powerMonitor.$batteryLevel
+            .sink { [weak self] value in self?.appState.batteryLevel = value }
+            .store(in: &cancellables)
+
+        powerMonitor.$isOnACPower
+            .sink { [weak self] value in self?.appState.isOnACPower = value }
+            .store(in: &cancellables)
+
+        powerMonitor.$isCharging
+            .sink { [weak self] value in self?.appState.isCharging = value }
+            .store(in: &cancellables)
+
+        displayMonitor.$hasExternalDisplay
+            .sink { [weak self] value in self?.appState.hasExternalDisplay = value }
+            .store(in: &cancellables)
+
+        lidMonitor.$isLidClosed
+            .sink { [weak self] value in self?.appState.isLidClosed = value }
+            .store(in: &cancellables)
+
+        helperClient.$isConnected
+            .sink { [weak self] value in self?.appState.isHelperConnected = value }
+            .store(in: &cancellables)
+
+    }
+
+    private func setupMonitorCallbacks() {
+        // Handle lid state changes
+        lidMonitor.onLidStateChanged = { [weak self] isClosed in
+            Task { @MainActor in
+                if isClosed {
+                    self?.handleLidClosed()
+                }
+            }
+        }
+
+        // Handle power source changes
+        powerMonitor.onPowerSourceChanged = { [weak self] isOnACPower in
+            Task { @MainActor in
+                if isOnACPower {
+                    self?.handlePowerConnected()
+                } else {
+                    self?.handlePowerDisconnected()
+                }
+            }
+        }
+    }
+
+    private func startPolicyTimer() {
+        // Check policy every 30 seconds
+        policyTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.evaluateSleepPolicy()
+                self?.checkDurationExpiry()
+            }
+        }
+    }
+
+    // MARK: - Public Methods
+
+    func activateSleepPrevention() {
+        Task {
+            let success = await helperClient.setSleepPrevention(enabled: true)
+            if success {
+                appState.isActive = true
+                setDurationTimer()
+            }
+        }
+    }
+
+    func deactivateSleepPrevention() {
+        Task {
+            let success = await helperClient.setSleepPrevention(enabled: false)
+            if success {
+                appState.isActive = false
+                appState.activationEndTime = nil
+                durationTimer?.invalidate()
+                durationTimer = nil
+            }
+        }
+    }
+
+    func toggleSleepPrevention() {
+        if appState.isActive {
+            deactivateSleepPrevention()
+        } else {
+            activateSleepPrevention()
+        }
+    }
+
+    func setDuration(_ duration: Duration) {
+        appState.selectedDuration = duration
+        if appState.isActive {
+            setDurationTimer()
+        }
+    }
+
+    // MARK: - Private Methods
+
+    private func setDurationTimer() {
+        durationTimer?.invalidate()
+
+        if let seconds = appState.selectedDuration.seconds {
+            appState.activationEndTime = Date().addingTimeInterval(seconds)
+        } else {
+            appState.activationEndTime = nil
+        }
+    }
+
+    private func checkDurationExpiry() {
+        guard appState.isActive,
+              let endTime = appState.activationEndTime,
+              Date() >= endTime else {
+            return
+        }
+
+        deactivateSleepPrevention()
+    }
+
+    func evaluateSleepPolicy() {
+        guard appState.isActive else { return }
+
+        let battery = appState.batteryLevel
+        let critical = appState.criticalThreshold
+        let low = appState.lowThreshold
+        let isCharging = appState.isCharging
+        let isOnAC = appState.isOnACPower
+
+        // Priority 1: Critical threshold - force sleep regardless of charging
+        if battery <= critical {
+            deactivateSleepPrevention()
+            return
+        }
+
+        // Priority 2: Low threshold - allow sleep if not on AC power
+        if !isOnAC && !isCharging && battery <= low {
+            deactivateSleepPrevention()
+            return
+        }
+
+        // Otherwise continue preventing sleep
+    }
+
+    private func handleLidClosed() {
+        guard appState.isActive else { return }
+
+        // Only sleep display if no external monitor
+        if !appState.hasExternalDisplay {
+            Task {
+                _ = await helperClient.sleepDisplayNow()
+            }
+        }
+    }
+
+    private func handlePowerConnected() {
+        guard appState.activateOnPowerConnect else { return }
+
+        if !appState.isActive {
+            activateSleepPrevention()
+        }
+    }
+
+    private func handlePowerDisconnected() {
+        guard appState.deactivateOnDisconnect else { return }
+
+        if appState.isActive {
+            deactivateSleepPrevention()
+        }
+    }
+
+    // MARK: - Lifecycle
+
+    func applicationDidFinishLaunching() {
+        // Sync UI with actual system state, then apply launch settings
+        Task {
+            let isPreventingSleep = await helperClient.getSleepPreventionStatus()
+            await MainActor.run {
+                if appState.activateAtLaunch {
+                    // User wants to activate at launch
+                    if !isPreventingSleep {
+                        activateSleepPrevention()
+                    } else {
+                        appState.isActive = true
+                    }
+                } else {
+                    // Sync with actual state
+                    appState.isActive = isPreventingSleep
+                }
+            }
+        }
+    }
+
+    func applicationWillTerminate() {
+        // Restore sleep on quit
+        Task {
+            _ = await helperClient.setSleepPrevention(enabled: false)
+        }
+    }
+
+    deinit {
+        durationTimer?.invalidate()
+        policyTimer?.invalidate()
+    }
+}
