@@ -14,6 +14,7 @@ class LidMonitor: ObservableObject {
     private var logProcess: Process?
     private var outputPipe: Pipe?
     private var isLogStreamActive = false
+    private var logStreamStartTime: Date?
 
     // Polling fallback
     private var timer: Timer?
@@ -97,6 +98,7 @@ class LidMonitor: ObservableObject {
             logProcess = process
             outputPipe = pipe
             isLogStreamActive = true
+            logStreamStartTime = Date()
             logger.info("Log stream started")
         } catch {
             logger.error("Failed to start log stream: \(error.localizedDescription)")
@@ -114,11 +116,20 @@ class LidMonitor: ObservableObject {
     }
 
     private func parseLogOutput(_ output: String) {
+        // Ignore buffered events from before stream started
+        if let startTime = logStreamStartTime,
+           Date().timeIntervalSince(startTime) < 2.0 {
+            logger.debug("Ignoring buffered log events")
+            return
+        }
+
         let lines = output.components(separatedBy: "\n")
         for line in lines {
             if line.contains("Clamshell closed") {
+                logger.info("Lid closed (log stream)")
                 setLidState(closed: true)
             } else if line.contains("Clamshell opened") {
+                logger.info("Lid opened (log stream)")
                 setLidState(closed: false)
             }
         }
