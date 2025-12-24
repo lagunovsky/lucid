@@ -11,22 +11,7 @@ class HelperClient: ObservableObject {
     @Published private(set) var isHelperInstalled: Bool = false
 
     private let xpcTimeout: TimeInterval = 3.0
-
-    private let connectionLock = NSLock()
-    nonisolated(unsafe) private var _connection: NSXPCConnection?
-
-    private var connection: NSXPCConnection? {
-        get {
-            connectionLock.lock()
-            defer { connectionLock.unlock() }
-            return _connection
-        }
-        set {
-            connectionLock.lock()
-            defer { connectionLock.unlock() }
-            _connection = newValue
-        }
-    }
+    private var connection: NSXPCConnection?
 
     private init() {
         checkHelperInstalled()
@@ -218,24 +203,11 @@ class HelperClient: ObservableObject {
         }
     }
 
-    /// Synchronous version for use in applicationWillTerminate
-    nonisolated func setSleepPreventionSync(enabled: Bool) {
-        let semaphore = DispatchSemaphore(value: 0)
-
-        connectionLock.lock()
-        let conn = _connection
-        connectionLock.unlock()
-
-        guard let proxy = conn?.remoteObjectProxyWithErrorHandler({ _ in
-            semaphore.signal()
-        }) as? HelperProtocol else {
+    /// Fire-and-forget version for use in applicationWillTerminate
+    func setSleepPreventionSync(enabled: Bool) {
+        guard let proxy = connection?.remoteObjectProxy as? HelperProtocol else {
             return
         }
-
-        proxy.setSleepPrevention(enabled: enabled) { _, _ in
-            semaphore.signal()
-        }
-
-        _ = semaphore.wait(timeout: .now() + 2.0)
+        proxy.setSleepPrevention(enabled: enabled) { _, _ in }
     }
 }
