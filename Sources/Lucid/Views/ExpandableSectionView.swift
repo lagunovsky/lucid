@@ -212,7 +212,12 @@ class ExpandableSectionView: NSView {
         contentHeightConstraint.animator().constant = expanding ? expandedHeight : 0
     }
 
+    private weak var pendingChevron: NSImageView?
+
     func rotateChevron(expanded: Bool) {
+        // Remove any pending chevron from previous animation
+        pendingChevron?.removeFromSuperview()
+
         let symbolName = expanded ? "chevron.down" : "chevron.right"
         let pointSize: CGFloat = expanded ? 13 : 12
         let trailingOffset: CGFloat = expanded ? -14 : -17
@@ -226,6 +231,7 @@ class ExpandableSectionView: NSView {
         newChevron.translatesAutoresizingMaskIntoConstraints = false
         newChevron.alphaValue = 0
         headerContainer.addSubview(newChevron)
+        pendingChevron = newChevron
 
         NSLayoutConstraint.activate([
             newChevron.centerYAnchor.constraint(equalTo: headerContainer.centerYAnchor),
@@ -243,6 +249,7 @@ class ExpandableSectionView: NSView {
             self?.chevronImageView.alphaValue = 1
             self?.chevronTrailingConstraint.constant = trailingOffset
             newChevron.removeFromSuperview()
+            self?.pendingChevron = nil
         }
     }
 
