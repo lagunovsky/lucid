@@ -210,6 +210,11 @@ class SleepManager: ObservableObject {
                 } else {
                     // Sync with actual state
                     appState.isActive = isPreventingSleep
+
+                    // Clear stale end time if not preventing sleep
+                    if !isPreventingSleep {
+                        appState.activationEndTime = nil
+                    }
                 }
             }
         }
