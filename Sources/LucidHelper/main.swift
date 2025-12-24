@@ -1,6 +1,9 @@
 import Foundation
+import os.log
 import Security
 import Shared
+
+private let logger = Logger(subsystem: HelperConstants.serviceName, category: "Helper")
 
 // MARK: - Code Signature Verification
 
@@ -99,23 +102,41 @@ func isAppInstalled() -> Bool {
 }
 
 func uninstallSelf() {
+    logger.info("App not found, uninstalling helper")
+
     // Re-enable sleep first
     let pmset = Process()
     pmset.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
     pmset.arguments = ["-a", "disablesleep", "0"]
-    try? pmset.run()
-    pmset.waitUntilExit()
+    do {
+        try pmset.run()
+        pmset.waitUntilExit()
+    } catch {
+        logger.error("Failed to run pmset: \(error.localizedDescription)")
+    }
 
     // Bootout from launchd first
     let launchctl = Process()
     launchctl.executableURL = URL(fileURLWithPath: "/bin/launchctl")
     launchctl.arguments = ["bootout", "system/\(HelperConstants.serviceName)"]
-    try? launchctl.run()
-    launchctl.waitUntilExit()
+    do {
+        try launchctl.run()
+        launchctl.waitUntilExit()
+    } catch {
+        logger.error("Failed to run launchctl: \(error.localizedDescription)")
+    }
 
     // Remove files
-    try? FileManager.default.removeItem(atPath: HelperConstants.plistPath)
-    try? FileManager.default.removeItem(atPath: HelperConstants.helperPath)
+    do {
+        try FileManager.default.removeItem(atPath: HelperConstants.plistPath)
+    } catch {
+        logger.error("Failed to remove plist: \(error.localizedDescription)")
+    }
+    do {
+        try FileManager.default.removeItem(atPath: HelperConstants.helperPath)
+    } catch {
+        logger.error("Failed to remove helper: \(error.localizedDescription)")
+    }
 
     exit(0)
 }
