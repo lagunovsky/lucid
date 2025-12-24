@@ -21,6 +21,11 @@ class SleepManager: ObservableObject {
         startPolicyTimer()
     }
 
+    deinit {
+        policyTimer?.invalidate()
+        durationTimer?.invalidate()
+    }
+
     private func setupBindings() {
         // Sync monitor states to AppState
         powerMonitor.$batteryLevel

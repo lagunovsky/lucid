@@ -17,6 +17,10 @@ class LidMonitor: ObservableObject {
         startPolling()
     }
 
+    deinit {
+        timer?.invalidate()
+    }
+
     private func startPolling() {
         timer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in
