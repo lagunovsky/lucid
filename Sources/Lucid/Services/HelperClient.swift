@@ -1,9 +1,11 @@
 import Foundation
+import os.log
 import Shared
 
 @MainActor
 class HelperClient: ObservableObject {
     static let shared = HelperClient()
+    private let logger = Logger(subsystem: "com.lucid", category: "HelperClient")
 
     @Published private(set) var isConnected: Bool = false
     @Published private(set) var isHelperInstalled: Bool = false
@@ -55,14 +57,21 @@ class HelperClient: ObservableObject {
         """
 
         var error: NSDictionary?
-        if let appleScript = NSAppleScript(source: script) {
-            appleScript.executeAndReturnError(&error)
-            if error == nil {
-                checkHelperInstalled()
-                if isHelperInstalled {
-                    Task { await connect() }
-                }
-            }
+        guard let appleScript = NSAppleScript(source: script) else {
+            logger.error("Failed to create AppleScript for helper installation")
+            return
+        }
+
+        appleScript.executeAndReturnError(&error)
+        if let error = error {
+            let errorMessage = error[NSAppleScript.errorMessage] as? String ?? "Unknown error"
+            logger.error("Helper installation failed: \(errorMessage)")
+            return
+        }
+
+        checkHelperInstalled()
+        if isHelperInstalled {
+            Task { await connect() }
         }
     }
 
@@ -73,18 +82,25 @@ class HelperClient: ObservableObject {
         """
 
         var error: NSDictionary?
-        if let appleScript = NSAppleScript(source: script) {
-            appleScript.executeAndReturnError(&error)
-            if error == nil {
-                connection?.invalidate()
-                connection = nil
-                isConnected = false
-                checkHelperInstalled()
-                // Update app state
-                AppState.shared.isActive = false
-                AppState.shared.activationEndTime = nil
-            }
+        guard let appleScript = NSAppleScript(source: script) else {
+            logger.error("Failed to create AppleScript for helper uninstallation")
+            return
         }
+
+        appleScript.executeAndReturnError(&error)
+        if let error = error {
+            let errorMessage = error[NSAppleScript.errorMessage] as? String ?? "Unknown error"
+            logger.error("Helper uninstallation failed: \(errorMessage)")
+            return
+        }
+
+        connection?.invalidate()
+        connection = nil
+        isConnected = false
+        checkHelperInstalled()
+        // Update app state
+        AppState.shared.isActive = false
+        AppState.shared.activationEndTime = nil
     }
 
     private func connect() async {
