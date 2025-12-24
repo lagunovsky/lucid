@@ -6,6 +6,16 @@ import SwiftUI
 class AppState: ObservableObject {
     static let shared = AppState()
 
+    private var saveTimers: [String: Timer] = [:]
+    private let debounceInterval: TimeInterval = 0.3
+
+    private func debounceSave(key: String, action: @escaping () -> Void) {
+        saveTimers[key]?.invalidate()
+        saveTimers[key] = Timer.scheduledTimer(withTimeInterval: debounceInterval, repeats: false) { _ in
+            action()
+        }
+    }
+
     // MARK: - Sleep Prevention State
     @Published var isActive: Bool = false
     @Published var activationEndTime: Date? {
@@ -35,7 +45,9 @@ class AppState: ObservableObject {
             if criticalThreshold >= lowThreshold {
                 criticalThreshold = max(1, lowThreshold - 1)
             }
-            UserDefaults.standard.set(criticalThreshold, forKey: "criticalThreshold")
+            debounceSave(key: "criticalThreshold") {
+                UserDefaults.standard.set(self.criticalThreshold, forKey: "criticalThreshold")
+            }
         }
     }
     @Published var lowThreshold: Int {
@@ -44,7 +56,9 @@ class AppState: ObservableObject {
             if lowThreshold <= criticalThreshold {
                 lowThreshold = min(50, criticalThreshold + 1)
             }
-            UserDefaults.standard.set(lowThreshold, forKey: "lowThreshold")
+            debounceSave(key: "lowThreshold") {
+                UserDefaults.standard.set(self.lowThreshold, forKey: "lowThreshold")
+            }
         }
     }
     @Published var activateAtLaunch: Bool {
