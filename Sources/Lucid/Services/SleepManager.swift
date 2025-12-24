@@ -21,6 +21,7 @@ class SleepManager: ObservableObject {
         setupBindings()
         setupMonitorCallbacks()
         startPolicyTimer()
+        updateLidPolling()
     }
 
     deinit {
@@ -43,7 +44,10 @@ class SleepManager: ObservableObject {
             .store(in: &cancellables)
 
         displayMonitor.$hasExternalDisplay
-            .sink { [weak self] value in self?.appState.hasExternalDisplay = value }
+            .sink { [weak self] value in
+                self?.appState.hasExternalDisplay = value
+                self?.updateLidPolling()
+            }
             .store(in: &cancellables)
 
         lidMonitor.$isLidClosed
@@ -96,6 +100,7 @@ class SleepManager: ObservableObject {
             if success {
                 appState.isActive = true
                 setDurationTimer()
+                updateLidPolling()
                 logger.info("Sleep prevention activated")
             } else {
                 logger.error("Failed to activate sleep prevention")
@@ -111,6 +116,7 @@ class SleepManager: ObservableObject {
                 appState.activationEndTime = nil
                 durationTimer?.invalidate()
                 durationTimer = nil
+                updateLidPolling()
                 logger.info("Sleep prevention deactivated")
             } else {
                 logger.error("Failed to deactivate sleep prevention")
@@ -134,6 +140,13 @@ class SleepManager: ObservableObject {
     }
 
     // MARK: - Private Methods
+
+    private func updateLidPolling() {
+        lidMonitor.updatePolling(
+            isActive: appState.isActive,
+            hasExternalDisplay: appState.hasExternalDisplay
+        )
+    }
 
     private func setDurationTimer() {
         durationTimer?.invalidate()
