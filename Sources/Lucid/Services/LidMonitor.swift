@@ -8,7 +8,7 @@ class LidMonitor: ObservableObject {
     @Published private(set) var isLidClosed: Bool = false
 
     private var timer: Timer?
-    private let pollInterval: TimeInterval = 1.0
+    private let pollInterval: TimeInterval = 2.0
 
     var onLidStateChanged: ((Bool) -> Void)?
 
@@ -22,11 +22,14 @@ class LidMonitor: ObservableObject {
     }
 
     private func startPolling() {
-        timer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: pollInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.update()
             }
         }
+        timer.tolerance = 0.5 // Allow system to optimize power usage
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 
     func update() {

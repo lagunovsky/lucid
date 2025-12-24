@@ -8,24 +8,23 @@ class DisplayMonitor: ObservableObject {
     @Published private(set) var hasExternalDisplay: Bool = false
     @Published private(set) var displayCount: Int = 1
 
-    private var timer: Timer?
-    private let pollInterval: TimeInterval = 2.0
-
     private init() {
         update()
-        startPolling()
+        registerDisplayCallback()
+    }
+
+    private func registerDisplayCallback() {
+        CGDisplayRegisterReconfigurationCallback({ displayID, flags, userInfo in
+            guard let userInfo = userInfo else { return }
+            let monitor = Unmanaged<DisplayMonitor>.fromOpaque(userInfo).takeUnretainedValue()
+            Task { @MainActor in
+                monitor.update()
+            }
+        }, Unmanaged.passUnretained(self).toOpaque())
     }
 
     deinit {
-        timer?.invalidate()
-    }
-
-    private func startPolling() {
-        timer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.update()
-            }
-        }
+        CGDisplayRemoveReconfigurationCallback({ _, _, _ in }, nil)
     }
 
     func update() {
