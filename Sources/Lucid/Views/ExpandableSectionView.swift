@@ -263,13 +263,14 @@ class ExpandableSectionView: NSView {
             removeTrackingArea(trackingArea)
         }
 
-        trackingArea = NSTrackingArea(
+        let newTrackingArea = NSTrackingArea(
             rect: headerContainer.frame,
             options: [.mouseEnteredAndExited, .activeInActiveApp],
             owner: self,
             userInfo: nil
         )
-        addTrackingArea(trackingArea!)
+        trackingArea = newTrackingArea
+        addTrackingArea(newTrackingArea)
     }
 
     override func mouseEntered(with event: NSEvent) {
