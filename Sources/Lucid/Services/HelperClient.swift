@@ -79,8 +79,11 @@ class HelperClient: ObservableObject {
 
     func uninstallHelper() {
         // Re-enable sleep, then bootout and remove helper
+        let serviceName = HelperConstants.serviceName
+        let helperPath = HelperConstants.helperPath
+        let plistPath = HelperConstants.plistPath
         let script = """
-        do shell script "pmset -a disablesleep 0; launchctl bootout system/com.lucid.helper 2>/dev/null; rm -f /Library/PrivilegedHelperTools/com.lucid.helper /Library/LaunchDaemons/com.lucid.helper.plist" with administrator privileges
+        do shell script "pmset -a disablesleep 0; launchctl bootout system/\(serviceName) 2>/dev/null; rm -f '\(helperPath)' '\(plistPath)'" with administrator privileges
         """
 
         var error: NSDictionary?
