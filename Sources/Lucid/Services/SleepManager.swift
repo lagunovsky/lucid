@@ -1,10 +1,12 @@
 import Foundation
 import Combine
+import os.log
 
 @MainActor
 class SleepManager: ObservableObject {
     static let shared = SleepManager()
 
+    private let logger = Logger(subsystem: "com.lucid", category: "SleepManager")
     private let helperClient = HelperClient.shared
     private let powerMonitor = PowerMonitor.shared
     private let displayMonitor = DisplayMonitor.shared
@@ -94,6 +96,9 @@ class SleepManager: ObservableObject {
             if success {
                 appState.isActive = true
                 setDurationTimer()
+                logger.info("Sleep prevention activated")
+            } else {
+                logger.error("Failed to activate sleep prevention")
             }
         }
     }
@@ -106,6 +111,9 @@ class SleepManager: ObservableObject {
                 appState.activationEndTime = nil
                 durationTimer?.invalidate()
                 durationTimer = nil
+                logger.info("Sleep prevention deactivated")
+            } else {
+                logger.error("Failed to deactivate sleep prevention")
             }
         }
     }
@@ -158,12 +166,14 @@ class SleepManager: ObservableObject {
 
         // Priority 1: Critical threshold - force sleep regardless of charging
         if battery <= critical {
+            logger.warning("Battery critical (\(battery)%), deactivating sleep prevention")
             deactivateSleepPrevention()
             return
         }
 
         // Priority 2: Low threshold - allow sleep if not on AC power
         if !isOnAC && !isCharging && battery <= low {
+            logger.warning("Battery low (\(battery)%) and not charging, deactivating sleep prevention")
             deactivateSleepPrevention()
             return
         }
