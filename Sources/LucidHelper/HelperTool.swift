@@ -1,7 +1,9 @@
 import Foundation
+import os.log
 import Shared
 
 class HelperTool: NSObject, HelperProtocol {
+    private let logger = Logger(subsystem: HelperConstants.serviceName, category: "HelperTool")
 
     func setSleepPrevention(enabled: Bool, withReply reply: @escaping (Bool, String?) -> Void) {
         let value = enabled ? "1" : "0"
@@ -55,8 +57,12 @@ class HelperTool: NSObject, HelperProtocol {
             let error = String(data: errorData, encoding: .utf8)
 
             let success = process.terminationStatus == 0
+            if !success {
+                logger.error("pmset failed with status \(process.terminationStatus): \(error ?? "no error output")")
+            }
             return (success, output, error?.isEmpty == false ? error : nil)
         } catch {
+            logger.error("Failed to run pmset: \(error.localizedDescription)")
             return (false, nil, error.localizedDescription)
         }
     }

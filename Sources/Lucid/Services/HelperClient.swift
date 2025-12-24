@@ -11,7 +11,7 @@ class HelperClient: ObservableObject {
     @Published private(set) var isHelperInstalled: Bool = false
 
     private let connectionLock = NSLock()
-    private var _connection: NSXPCConnection?
+    nonisolated(unsafe) private var _connection: NSXPCConnection?
 
     private var connection: NSXPCConnection? {
         get {
