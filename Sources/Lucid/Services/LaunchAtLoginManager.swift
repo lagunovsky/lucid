@@ -1,9 +1,11 @@
 import Foundation
+import os.log
 import ServiceManagement
 
 @MainActor
 class LaunchAtLoginManager {
     static let shared = LaunchAtLoginManager()
+    private let logger = Logger(subsystem: "com.lucid", category: "LaunchAtLogin")
 
     private init() {}
 
@@ -24,7 +26,7 @@ class LaunchAtLoginManager {
                         try SMAppService.mainApp.unregister()
                     }
                 } catch {
-                    // Silently fail
+                    logger.error("Failed to \(newValue ? "enable" : "disable") launch at login: \(error.localizedDescription)")
                 }
             }
         }
