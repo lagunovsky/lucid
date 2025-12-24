@@ -64,9 +64,9 @@ class HelperClient: ObservableObject {
 
     func uninstallHelper() {
         // Re-enable sleep, then bootout and remove helper
-        let serviceName = HelperConstants.serviceName
-        let helperPath = HelperConstants.helperPath
-        let plistPath = HelperConstants.plistPath
+        let serviceName = escapeForAppleScript(HelperConstants.serviceName)
+        let helperPath = escapeForAppleScript(HelperConstants.helperPath)
+        let plistPath = escapeForAppleScript(HelperConstants.plistPath)
         let script = """
         do shell script "pmset -a disablesleep 0; launchctl bootout system/\(serviceName) 2>/dev/null; rm -f '\(helperPath)' '\(plistPath)'" with administrator privileges
         """
