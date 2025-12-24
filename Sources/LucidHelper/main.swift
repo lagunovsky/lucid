@@ -47,7 +47,7 @@ func verifyClient(connection: NSXPCConnection) -> Bool {
     }
 
     // Verify client has same bundle ID and Team ID as us
-    let requirement = "identifier \"com.lucid.app\" and anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
+    let requirement = "identifier \"\(HelperConstants.appBundleId)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
     var requirementRef: SecRequirement?
 
     guard SecRequirementCreateWithString(requirement as CFString, [], &requirementRef) == errSecSuccess,
@@ -77,7 +77,7 @@ func isAppInstalled() -> Bool {
     // Use mdfind to search by bundle identifier
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
-    process.arguments = ["kMDItemCFBundleIdentifier == 'com.lucid.app'"]
+    process.arguments = ["kMDItemCFBundleIdentifier == '\(HelperConstants.appBundleId)'"]
 
     let pipe = Pipe()
     process.standardOutput = pipe
@@ -109,13 +109,13 @@ func uninstallSelf() {
     // Bootout from launchd first
     let launchctl = Process()
     launchctl.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-    launchctl.arguments = ["bootout", "system/com.lucid.helper"]
+    launchctl.arguments = ["bootout", "system/\(HelperConstants.serviceName)"]
     try? launchctl.run()
     launchctl.waitUntilExit()
 
     // Remove files
-    try? FileManager.default.removeItem(atPath: "/Library/LaunchDaemons/com.lucid.helper.plist")
-    try? FileManager.default.removeItem(atPath: "/Library/PrivilegedHelperTools/com.lucid.helper")
+    try? FileManager.default.removeItem(atPath: HelperConstants.plistPath)
+    try? FileManager.default.removeItem(atPath: HelperConstants.helperPath)
 
     exit(0)
 }
@@ -151,7 +151,7 @@ if !isAppInstalled() {
 }
 
 let delegate = HelperDelegate()
-let listener = NSXPCListener(machServiceName: "com.lucid.helper")
+let listener = NSXPCListener(machServiceName: HelperConstants.serviceName)
 listener.delegate = delegate
 listener.resume()
 

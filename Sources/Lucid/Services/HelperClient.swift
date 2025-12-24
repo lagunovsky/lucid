@@ -9,8 +9,6 @@ class HelperClient: ObservableObject {
     @Published private(set) var isHelperInstalled: Bool = false
 
     nonisolated(unsafe) private var connection: NSXPCConnection?
-    private let serviceName = "com.lucid.helper"
-    private let helperPath = "/Library/PrivilegedHelperTools/com.lucid.helper"
 
     private init() {
         checkHelperInstalled()
@@ -20,7 +18,7 @@ class HelperClient: ObservableObject {
     }
 
     func checkHelperInstalled() {
-        isHelperInstalled = FileManager.default.fileExists(atPath: helperPath)
+        isHelperInstalled = FileManager.default.fileExists(atPath: HelperConstants.helperPath)
     }
 
     func installHelper() {
@@ -76,7 +74,7 @@ class HelperClient: ObservableObject {
     }
 
     private func connect() async {
-        connection = NSXPCConnection(machServiceName: serviceName, options: .privileged)
+        connection = NSXPCConnection(machServiceName: HelperConstants.serviceName, options: .privileged)
         connection?.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
 
         connection?.invalidationHandler = { [weak self] in
