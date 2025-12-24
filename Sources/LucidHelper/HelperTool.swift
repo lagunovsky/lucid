@@ -48,7 +48,17 @@ class HelperTool: NSObject, HelperProtocol {
 
         do {
             try process.run()
-            process.waitUntilExit()
+
+            // Wait with timeout
+            let workItem = DispatchWorkItem { process.waitUntilExit() }
+            DispatchQueue.global().async(execute: workItem)
+            let result = workItem.wait(timeout: .now() + 5.0)
+
+            if result == .timedOut {
+                process.terminate()
+                logger.error("pmset timed out")
+                return (false, nil, "Process timed out")
+            }
 
             let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
             let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
