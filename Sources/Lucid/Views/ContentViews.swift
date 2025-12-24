@@ -77,7 +77,7 @@ struct SettingsContentView: View {
                 get: { launchManager.isEnabled },
                 set: { launchManager.isEnabled = $0 }
             ))
-            Toggle("Activate at launch", isOn: $appState.activateAtLaunch)
+            Toggle("Prevent sleep at launch", isOn: $appState.activateAtLaunch)
             Toggle("Activate on power connect", isOn: $appState.activateOnPowerConnect)
             Toggle("Stop on power disconnect", isOn: $appState.deactivateOnDisconnect)
 
