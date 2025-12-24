@@ -2,6 +2,10 @@
 
 macOS menu bar app to prevent system sleep.
 
+## Why Lucid?
+
+Sandboxed apps cannot execute `pmset` - the only reliable way to prevent sleep with the lid closed. Lucid uses a privileged helper tool to bypass this limitation, allowing your Mac to stay awake with the lid closed and display off.
+
 ## Features
 
 - Prevent system sleep while keeping display management working
