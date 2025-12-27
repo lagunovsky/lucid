@@ -3,32 +3,35 @@ import os.log
 import ServiceManagement
 
 @MainActor
-class LaunchAtLoginManager {
+class LaunchAtLoginManager: ObservableObject {
     static let shared = LaunchAtLoginManager()
     private let logger = Logger(subsystem: "com.lucid", category: "LaunchAtLogin")
 
-    private init() {}
+    @Published private(set) var isEnabled: Bool = false
 
-    var isEnabled: Bool {
-        get {
-            if #available(macOS 13.0, *) {
-                return SMAppService.mainApp.status == .enabled
-            } else {
-                return false
-            }
+    private init() {
+        updateStatus()
+    }
+
+    private func updateStatus() {
+        if #available(macOS 13.0, *) {
+            isEnabled = SMAppService.mainApp.status == .enabled
         }
-        set {
-            if #available(macOS 13.0, *) {
-                do {
-                    if newValue {
-                        try SMAppService.mainApp.register()
-                    } else {
-                        try SMAppService.mainApp.unregister()
-                    }
-                } catch {
-                    logger.error("Failed to \(newValue ? "enable" : "disable") launch at login: \(error.localizedDescription)")
-                }
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        guard #available(macOS 13.0, *) else { return }
+
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
             }
+            updateStatus()
+        } catch {
+            logger.error("Failed to \(enabled ? "enable" : "disable") launch at login: \(error.localizedDescription)")
+            updateStatus()
         }
     }
 }

@@ -69,13 +69,13 @@ struct DurationButton: View {
 
 struct SettingsContentView: View {
     @ObservedObject private var appState = AppState.shared
-    private var launchManager: LaunchAtLoginManager { LaunchAtLoginManager.shared }
+    @ObservedObject private var launchManager = LaunchAtLoginManager.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             Toggle("Launch at login", isOn: Binding(
                 get: { launchManager.isEnabled },
-                set: { launchManager.isEnabled = $0 }
+                set: { launchManager.setEnabled($0) }
             ))
             Toggle("Prevent sleep at launch", isOn: $appState.activateAtLaunch)
             Toggle("Activate on power connect", isOn: $appState.activateOnPowerConnect)
