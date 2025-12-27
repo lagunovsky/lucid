@@ -13,10 +13,27 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard ensureSingleInstance() else {
+            NSApp.terminate(nil)
+            return
+        }
+
         setupStatusItem()
         setupPopover()
         setupBindings()
         sleepManager.applicationDidFinishLaunching()
+    }
+
+    private func ensureSingleInstance() -> Bool {
+        let dominated = NSRunningApplication.runningApplications(
+            withBundleIdentifier: Bundle.main.bundleIdentifier!
+        ).filter { $0 != .current }
+
+        if let existing = dominated.first {
+            existing.activate()
+            return false
+        }
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
