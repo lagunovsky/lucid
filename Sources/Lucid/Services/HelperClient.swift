@@ -39,9 +39,7 @@ class HelperClient: ObservableObject {
 
     private func runInstallScript(at path: String) {
         let escapedPath = escapeForAppleScript(path)
-        let script = """
-        do shell script "\(escapedPath)" with administrator privileges
-        """
+        let script = "do shell script \"\(escapedPath)\" with administrator privileges"
 
         var error: NSDictionary?
         guard let appleScript = NSAppleScript(source: script) else {
@@ -64,12 +62,11 @@ class HelperClient: ObservableObject {
 
     func uninstallHelper() {
         // Re-enable sleep, then bootout and remove helper
-        let serviceName = escapeForAppleScript(HelperConstants.serviceName)
-        let helperPath = escapeForAppleScript(HelperConstants.helperPath)
-        let plistPath = escapeForAppleScript(HelperConstants.plistPath)
-        let script = """
-        do shell script "pmset -a disablesleep 0; launchctl bootout system/\(serviceName) 2>/dev/null; rm -f '\(helperPath)' '\(plistPath)'" with administrator privileges
-        """
+        let serviceName = HelperConstants.serviceName
+        let helperPath = HelperConstants.helperPath
+        let plistPath = HelperConstants.plistPath
+        let cmd = "pmset -a disablesleep 0; launchctl bootout system/\(serviceName) 2>/dev/null; rm -f '\(helperPath)' '\(plistPath)'"
+        let script = "do shell script \"\(escapeForAppleScript(cmd))\" with administrator privileges"
 
         var error: NSDictionary?
         guard let appleScript = NSAppleScript(source: script) else {
