@@ -166,10 +166,12 @@ class HelperDelegate: NSObject, NSXPCListenerDelegate {
     }
 }
 
-// Check if app is installed on startup
+// Check if app is installed on startup (skip in debug builds)
+#if !DEBUG
 if !isAppInstalled() {
     uninstallSelf()
 }
+#endif
 
 let delegate = HelperDelegate()
 let listener = NSXPCListener(machServiceName: HelperConstants.serviceName)
