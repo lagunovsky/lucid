@@ -1,6 +1,18 @@
 import Foundation
 import CoreGraphics
 
+private func displayCallback(
+    _ displayID: CGDirectDisplayID,
+    _ flags: CGDisplayChangeSummaryFlags,
+    _ userInfo: UnsafeMutableRawPointer?
+) {
+    guard let userInfo = userInfo else { return }
+    let monitor = Unmanaged<DisplayMonitor>.fromOpaque(userInfo).takeUnretainedValue()
+    Task { @MainActor in
+        monitor.update()
+    }
+}
+
 @MainActor
 class DisplayMonitor: ObservableObject {
     static let shared = DisplayMonitor()
@@ -8,23 +20,22 @@ class DisplayMonitor: ObservableObject {
     @Published private(set) var hasExternalDisplay: Bool = false
     @Published private(set) var displayCount: Int = 1
 
+    private var callbackContext: UnsafeMutableRawPointer?
+
     private init() {
         update()
         registerDisplayCallback()
     }
 
     private func registerDisplayCallback() {
-        CGDisplayRegisterReconfigurationCallback({ displayID, flags, userInfo in
-            guard let userInfo = userInfo else { return }
-            let monitor = Unmanaged<DisplayMonitor>.fromOpaque(userInfo).takeUnretainedValue()
-            Task { @MainActor in
-                monitor.update()
-            }
-        }, Unmanaged.passUnretained(self).toOpaque())
+        callbackContext = Unmanaged.passUnretained(self).toOpaque()
+        CGDisplayRegisterReconfigurationCallback(displayCallback, callbackContext)
     }
 
     deinit {
-        CGDisplayRemoveReconfigurationCallback({ _, _, _ in }, nil)
+        if let context = callbackContext {
+            CGDisplayRemoveReconfigurationCallback(displayCallback, context)
+        }
     }
 
     func update() {
