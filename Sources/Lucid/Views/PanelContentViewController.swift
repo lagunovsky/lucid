@@ -8,7 +8,13 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
     private var sleepManager: SleepManager { SleepManager.shared }
     private var helperClient: HelperClient { HelperClient.shared }
 
+    // Layout constants
     private let containerWidth: CGFloat = 250
+    private let rowHeight: CGFloat = 28
+    private let headerHeight: CGFloat = 52
+    private let sectionHeaderHeight: CGFloat = 32
+    private let dividerHeight: CGFloat = 1
+    private let footerPadding: CGFloat = 2
     private let animationDuration: TimeInterval = 0.2
 
     weak var panel: PopoverPanel?
@@ -164,9 +170,11 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         } else if showAdvancedOptions {
             footerRows += 1  // Uninstall Helper
         }
-        let footerHeight: CGFloat = CGFloat(footerRows * 28)
-        let statusHeight: CGFloat = showAdvancedOptions ? 140 : 112  // 4 or 5 rows × 28
-        let baseHeight: CGFloat = 52 + 1 + statusHeight + 1 + 32 + 32 + 1 + footerHeight + 2
+        let footerHeight = CGFloat(footerRows) * rowHeight
+        let statusRows: CGFloat = showAdvancedOptions ? 5 : 4
+        let statusHeight = statusRows * rowHeight
+        let baseHeight = headerHeight + dividerHeight + statusHeight + dividerHeight
+            + sectionHeaderHeight + sectionHeaderHeight + dividerHeight + footerHeight + footerPadding
         return baseHeight + durationSection.currentHeight + settingsSection.currentHeight
     }
 
@@ -235,7 +243,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         container.addSubview(headerToggle)
 
         NSLayoutConstraint.activate([
-            container.heightAnchor.constraint(equalToConstant: 52),
+            container.heightAnchor.constraint(equalToConstant: headerHeight),
 
             titleLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
             titleLabel.topAnchor.constraint(equalTo: container.topAnchor, constant: 12),
@@ -318,7 +326,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         container.addSubview(valueField)
 
         NSLayoutConstraint.activate([
-            container.heightAnchor.constraint(equalToConstant: 28),
+            container.heightAnchor.constraint(equalToConstant: rowHeight),
 
             iconView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
             iconView.centerYAnchor.constraint(equalTo: container.centerYAnchor, constant: iconYOffset),
@@ -389,6 +397,18 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
 
     // MARK: - Footer
 
+    private func createInstallHelperRow() -> HoverRowView {
+        HoverRowView(
+            title: "Install Helper…",
+            icon: "exclamationmark.triangle.fill",
+            iconColor: .systemYellow,
+            action: { [weak self] in
+                self?.panel?.close()
+                self?.helperClient.installHelper()
+            }
+        )
+    }
+
     private func createFooterSection() -> NSView {
         footerStack = NSStackView()
         footerStack.orientation = .vertical
@@ -402,17 +422,8 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         footerStack.addArrangedSubview(aboutRow)
         footerStack.addArrangedSubview(quitRow)
 
-        // Add install row if helper not installed
         if !helperClient.isHelperInstalled {
-            let row = HoverRowView(
-                title: "Install Helper…",
-                icon: "exclamationmark.triangle.fill",
-                iconColor: .systemYellow,
-                action: { [weak self] in
-                    self?.panel?.close()
-                    self?.helperClient.installHelper()
-                }
-            )
+            let row = createInstallHelperRow()
             installRow = row
             footerStack.insertArrangedSubview(row, at: 0)
         }
@@ -423,36 +434,24 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
     private func updateFooter() {
         guard footerStack != nil else { return }
 
-        // Remove existing uninstall row if present
+        // Remove existing rows
         if let row = uninstallRow {
             footerStack.removeArrangedSubview(row)
             row.removeFromSuperview()
             uninstallRow = nil
         }
-
-        // Remove existing install row if present
         if let row = installRow {
             footerStack.removeArrangedSubview(row)
             row.removeFromSuperview()
             installRow = nil
         }
 
-        // Add install row if helper not installed
+        // Add appropriate row
         if !helperClient.isHelperInstalled {
-            let row = HoverRowView(
-                title: "Install Helper…",
-                icon: "exclamationmark.triangle.fill",
-                iconColor: .systemYellow,
-                action: { [weak self] in
-                    self?.panel?.close()
-                    self?.helperClient.installHelper()
-                }
-            )
+            let row = createInstallHelperRow()
             installRow = row
             footerStack.insertArrangedSubview(row, at: 0)
-        }
-        // Add uninstall row if helper is installed and advanced options shown
-        else if showAdvancedOptions {
+        } else if showAdvancedOptions {
             let row = HoverRowView(title: "Uninstall Helper…", action: { [weak self] in
                 self?.helperClient.uninstallHelper()
                 self?.panel?.close()
