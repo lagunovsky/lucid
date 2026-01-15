@@ -131,7 +131,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             sleepManager.toggleSleepPrevention()
             updateStatusIcon()
         } else {
-            let showAdvanced = event.modifierFlags.contains(.control)
+            let showAdvanced = event.modifierFlags.contains(.option)
             togglePopover(showAdvanced: showAdvanced)
         }
     }
