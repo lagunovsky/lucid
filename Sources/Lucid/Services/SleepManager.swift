@@ -150,9 +150,15 @@ class SleepManager: ObservableObject {
 
     private func setDurationTimer() {
         durationTimer?.invalidate()
+        durationTimer = nil
 
         if let seconds = appState.selectedDuration.seconds {
             appState.activationEndTime = Date().addingTimeInterval(seconds)
+            durationTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+                Task { @MainActor in
+                    self?.deactivateSleepPrevention()
+                }
+            }
         } else {
             appState.activationEndTime = nil
         }
