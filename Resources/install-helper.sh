@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-HELPER_NAME="com.lucid.helper"
+HELPER_NAME="com.lagunovsky.lucid.helper"
 HELPER_PATH="/Library/PrivilegedHelperTools/$HELPER_NAME"
 PLIST_PATH="/Library/LaunchDaemons/$HELPER_NAME.plist"
 

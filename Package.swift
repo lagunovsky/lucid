@@ -8,7 +8,7 @@ let package = Package(
     ],
     products: [
         .executable(name: "Lucid", targets: ["Lucid"]),
-        .executable(name: "com.lucid.helper", targets: ["LucidHelper"])
+        .executable(name: "com.lagunovsky.lucid.helper", targets: ["LucidHelper"])
     ],
     targets: [
         .executableTarget(

@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.lucid.helper</string>
+    <string>com.lagunovsky.lucid.helper</string>
     <key>Program</key>
-    <string>/Library/PrivilegedHelperTools/com.lucid.helper</string>
+    <string>/Library/PrivilegedHelperTools/com.lagunovsky.lucid.helper</string>
     <key>MachServices</key>
     <dict>
-        <key>com.lucid.helper</key>
+        <key>com.lagunovsky.lucid.helper</key>
         <true/>
     </dict>
     <key>RunAtLoad</key>

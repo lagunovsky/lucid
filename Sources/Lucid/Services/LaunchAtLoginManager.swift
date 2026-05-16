@@ -5,7 +5,7 @@ import ServiceManagement
 @MainActor
 class LaunchAtLoginManager: ObservableObject {
     static let shared = LaunchAtLoginManager()
-    private let logger = Logger(subsystem: "com.lucid", category: "LaunchAtLogin")
+    private let logger = Logger(subsystem: "com.lagunovsky.lucid", category: "LaunchAtLogin")
 
     @Published private(set) var isEnabled: Bool = false
 

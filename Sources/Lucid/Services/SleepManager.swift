@@ -6,7 +6,7 @@ import os.log
 class SleepManager: ObservableObject {
     static let shared = SleepManager()
 
-    private let logger = Logger(subsystem: "com.lucid", category: "SleepManager")
+    private let logger = Logger(subsystem: "com.lagunovsky.lucid", category: "SleepManager")
     private let helperClient = HelperClient.shared
     private let powerMonitor = PowerMonitor.shared
     private let displayMonitor = DisplayMonitor.shared

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>com.lucid.app</string>
+    <string>com.lagunovsky.lucid</string>
     <key>CFBundleName</key>
     <string>Lucid</string>
     <key>CFBundleDisplayName</key>

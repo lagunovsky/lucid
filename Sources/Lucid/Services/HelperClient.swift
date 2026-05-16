@@ -5,7 +5,7 @@ import Shared
 @MainActor
 class HelperClient: ObservableObject {
     static let shared = HelperClient()
-    private let logger = Logger(subsystem: "com.lucid", category: "HelperClient")
+    private let logger = Logger(subsystem: "com.lagunovsky.lucid", category: "HelperClient")
 
     @Published private(set) var isConnected: Bool = false
     @Published private(set) var isHelperInstalled: Bool = false

@@ -8,7 +8,7 @@ class LidMonitor: ObservableObject {
 
     @Published private(set) var isLidClosed: Bool = false
 
-    private let logger = Logger(subsystem: "com.lucid", category: "LidMonitor")
+    private let logger = Logger(subsystem: "com.lagunovsky.lucid", category: "LidMonitor")
 
     // Log stream (primary)
     private var logProcess: Process?
