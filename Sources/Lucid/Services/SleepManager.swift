@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Combine
 import os.log
@@ -16,17 +17,24 @@ class SleepManager: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var durationTimer: Timer?
     private var policyTimer: Timer?
+    private var wakeObserver: NSObjectProtocol?
+
+    /// Whether the display is currently supposed to be asleep, as decided by `reconcileDisplaySleep()`.
+    private var displayShouldSleep = false
 
     private init() {
         setupBindings()
         setupMonitorCallbacks()
+        setupWakeObserver()
         startPolicyTimer()
-        updateLidPolling()
     }
 
     deinit {
         policyTimer?.invalidate()
         durationTimer?.invalidate()
+        if let observer = wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
     }
 
     private func setupBindings() {
@@ -46,12 +54,15 @@ class SleepManager: ObservableObject {
         displayMonitor.$hasExternalDisplay
             .sink { [weak self] value in
                 self?.appState.hasExternalDisplay = value
-                self?.updateLidPolling()
+                self?.reconcileDisplaySleep()
             }
             .store(in: &cancellables)
 
         lidMonitor.$isLidClosed
-            .sink { [weak self] value in self?.appState.isLidClosed = value }
+            .sink { [weak self] value in
+                self?.appState.isLidClosed = value
+                self?.reconcileDisplaySleep()
+            }
             .store(in: &cancellables)
 
         helperClient.$isConnected
@@ -61,15 +72,6 @@ class SleepManager: ObservableObject {
     }
 
     private func setupMonitorCallbacks() {
-        // Handle lid state changes
-        lidMonitor.onLidStateChanged = { [weak self] isClosed in
-            Task { @MainActor in
-                if isClosed {
-                    self?.handleLidClosed()
-                }
-            }
-        }
-
         // Handle power source changes
         powerMonitor.onPowerSourceChanged = { [weak self] isOnACPower in
             Task { @MainActor in
@@ -80,6 +82,28 @@ class SleepManager: ObservableObject {
                 }
             }
         }
+    }
+
+    private func setupWakeObserver() {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleSystemWake()
+            }
+        }
+    }
+
+    /// The display is on again after a wake, so the previous decision no longer holds.
+    /// Re-read every monitor and decide from scratch — the lid may have stayed closed the whole time.
+    private func handleSystemWake() {
+        displayShouldSleep = false
+        lidMonitor.update()
+        powerMonitor.update()
+        displayMonitor.update()
+        reconcileDisplaySleep()
     }
 
     private func startPolicyTimer() {
@@ -100,7 +124,7 @@ class SleepManager: ObservableObject {
             if success {
                 appState.isActive = true
                 setDurationTimer()
-                updateLidPolling()
+                reconcileDisplaySleep()
                 logger.info("Sleep prevention activated")
             } else {
                 logger.error("Failed to activate sleep prevention")
@@ -116,7 +140,7 @@ class SleepManager: ObservableObject {
                 appState.activationEndTime = nil
                 durationTimer?.invalidate()
                 durationTimer = nil
-                updateLidPolling()
+                reconcileDisplaySleep()
                 logger.info("Sleep prevention deactivated")
             } else {
                 logger.error("Failed to deactivate sleep prevention")
@@ -141,11 +165,27 @@ class SleepManager: ObservableObject {
 
     // MARK: - Private Methods
 
-    private func updateLidPolling() {
-        lidMonitor.updatePolling(
-            isActive: appState.isActive,
-            hasExternalDisplay: appState.hasExternalDisplay
-        )
+    /// Single place that decides whether the display should be off, derived from current state
+    /// rather than from the event that happened to arrive. Called on every input change, so a
+    /// lost or duplicated event cannot leave the display in the wrong state.
+    private func reconcileDisplaySleep() {
+        let shouldSleep = appState.isActive
+            && appState.isLidClosed
+            && !appState.hasExternalDisplay
+
+        guard shouldSleep != displayShouldSleep else { return }
+        displayShouldSleep = shouldSleep
+
+        guard shouldSleep else { return }
+
+        Task {
+            let success = await helperClient.sleepDisplayNow()
+            if success {
+                logger.info("Display put to sleep (lid closed, no external display)")
+            } else {
+                logger.error("Failed to put display to sleep")
+            }
+        }
     }
 
     private func setDurationTimer() {
@@ -200,17 +240,6 @@ class SleepManager: ObservableObject {
         // Otherwise continue preventing sleep
     }
 
-    private func handleLidClosed() {
-        guard appState.isActive else { return }
-
-        // Only sleep display if no external monitor
-        if !appState.hasExternalDisplay {
-            Task {
-                _ = await helperClient.sleepDisplayNow()
-            }
-        }
-    }
-
     private func handlePowerConnected() {
         guard appState.activateOnPowerConnect else { return }
 
@@ -250,6 +279,8 @@ class SleepManager: ObservableObject {
                         appState.activationEndTime = nil
                     }
                 }
+
+                reconcileDisplaySleep()
             }
         }
     }
