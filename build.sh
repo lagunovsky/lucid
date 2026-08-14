@@ -66,6 +66,7 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BUILD_DIR/Lucid" "$MACOS_DIR/Lucid"
 cp Sources/Lucid/Resources/Info.plist "$CONTENTS_DIR/Info.plist"
 cp Sources/Lucid/Resources/Credits.rtf "$RESOURCES_DIR/Credits.rtf"
+cp Sources/Lucid/Resources/AppIcon.icns "$RESOURCES_DIR/AppIcon.icns"
 printf 'APPL????' > "$CONTENTS_DIR/PkgInfo"
 
 cp "$BUILD_DIR/com.lagunovsky.lucid.helper" "$RESOURCES_DIR/com.lagunovsky.lucid.helper"

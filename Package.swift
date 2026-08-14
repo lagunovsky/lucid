@@ -15,7 +15,13 @@ let package = Package(
             name: "Lucid",
             dependencies: ["Shared"],
             path: "Sources/Lucid",
-            exclude: ["Resources/Info.plist", "Resources/Credits.rtf"],
+            exclude: [
+                "Resources/Info.plist",
+                "Resources/Credits.rtf",
+                "Resources/AppIcon.icns",
+                "Resources/AppIcon-master.png",
+                "Resources/Lucid.icon",
+            ],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", "Sources/Lucid/Resources/Info.plist"])
             ]
