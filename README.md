@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Sources/Lucid/Resources/AppIcon-master.png" width="128" height="128" alt="Lucid icon">
+  <img src="Sources/Lucid/Resources/AppIcon-master.png" width="80" height="80" alt="Lucid icon">
 </p>
 
 <h1 align="center">Lucid</h1>
@@ -12,11 +12,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/lagunovsky/lucid" alt="MIT license"></a>
 </p>
 
+<img src="docs/images/panel.png" align="right" width="319" alt="Lucid menu bar panel">
+
 Lucid is a tiny menu bar app that stops your Mac from sleeping. Close the lid and your download, build or SSH session keeps running — no external display or charger required.
 
 Most keep-awake apps rely on power assertions, the same mechanism `caffeinate` uses. macOS honors them only while the lid is open: close it without an external display and the Mac sleeps anyway. Lucid flips the system-wide switch instead, and turns the built-in screen off so a closed laptop doesn't run hot.
-
-## Features
 
 - **Closed-lid mode** — stays awake with the lid shut, on battery or plugged in
 - **Screen off when closed** — the built-in display goes dark as soon as you close the lid
@@ -24,6 +24,8 @@ Most keep-awake apps rely on power assertions, the same mechanism `caffeinate` u
 - **Battery guard** — lets the Mac sleep at low battery, and at critical battery even while charging
 - **Fail-safe** — if Lucid quits or crashes, normal sleep comes back on its own
 - **Power-aware** — start when the charger is connected, stop when it's disconnected, launch at login
+
+<br clear="right">
 
 ## Install
 
