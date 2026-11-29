@@ -36,7 +36,12 @@ final class ColorView: NSView {
 
 extension NSColor {
     /// Translucent overlay that reads as a tint in both appearances: white in dark mode, black in light.
+    /// Built with a provider because `withAlphaComponent` on a system color freezes it to whatever
+    /// appearance is current at creation time.
     static func overlay(_ alpha: CGFloat) -> NSColor {
-        labelColor.withAlphaComponent(alpha)
+        NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return (isDark ? NSColor.white : NSColor.black).withAlphaComponent(alpha)
+        }
     }
 }

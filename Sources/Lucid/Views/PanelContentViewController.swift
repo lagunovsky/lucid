@@ -147,8 +147,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
             .store(in: &cancellables)
 
         // Update footer when helper install state changes
-        helperClient.$isHelperInstalled
-            .merge(with: helperClient.$isHelperOutdated)
+        helperClient.$helperState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateFooter() }
             .store(in: &cancellables)
@@ -159,7 +158,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
     func calculateHeight() -> CGFloat {
         var footerRows = 2  // About + Quit
         if helperClient.needsInstall {
-            footerRows += 1  // Install / Update Helper
+            footerRows += 1  // Install / Allow Helper
         } else if showAdvancedOptions {
             footerRows += 1  // Uninstall Helper
         }
@@ -389,7 +388,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
 
     private func createInstallHelperRow() -> HoverRowView {
         HoverRowView(
-            title: helperClient.isHelperInstalled ? "Update Helper…" : "Install Helper…",
+            title: helperClient.helperState == .needsApproval ? "Allow Helper in Settings…" : "Install Helper…",
             icon: "exclamationmark.triangle.fill",
             iconColor: .systemYellow,
             action: { [weak self] in
@@ -472,7 +471,9 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
 
-        let line = ColorView(backgroundColor: .separatorColor)
+        // Not separatorColor: inside the vibrant popover material it resolves to an opaque dark gray
+        // meant for vibrancy blending, which a plain layer fill shows as a black line.
+        let line = ColorView(backgroundColor: .overlay(0.1))
         line.translatesAutoresizingMaskIntoConstraints = false
 
         container.addSubview(line)

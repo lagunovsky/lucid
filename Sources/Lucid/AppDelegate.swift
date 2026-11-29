@@ -58,8 +58,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
-        HelperClient.shared.$isHelperInstalled
-            .merge(with: HelperClient.shared.$isHelperOutdated)
+        HelperClient.shared.$helperState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.updateStatusIcon()
@@ -142,6 +141,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if panel.isVisible {
             panel.close()
         } else {
+            // The user may have allowed or removed the helper in System Settings meanwhile
+            HelperClient.shared.refreshStatus()
             panelController.showAdvancedOptions = showAdvanced
             let height = panelController.calculateHeight()
             panel.setContentSize(NSSize(width: 250, height: height))

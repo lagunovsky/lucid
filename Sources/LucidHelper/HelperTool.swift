@@ -90,7 +90,8 @@ final class SleepController {
         return apply()
     }
 
-    /// At startup no client can be connected, so a set flag is a leftover from a crash or power loss.
+    /// Unconditional reset, for when client state is meaningless: at startup (a set flag is a
+    /// leftover from a crash or power loss) and right before the helper exits.
     func restoreSleep() {
         lock.lock()
         defer { lock.unlock() }
@@ -137,5 +138,15 @@ final class HelperTool: NSObject, HelperProtocol {
 
     func getVersion(withReply reply: @escaping (Int) -> Void) {
         reply(HelperConstants.helperVersion)
+    }
+
+    func quit(withReply reply: @escaping () -> Void) {
+        logger.info("Quit requested")
+        reply()
+        // Give the reply time to go out before the process disappears
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            SleepController.shared.restoreSleep()
+            exit(0)
+        }
     }
 }

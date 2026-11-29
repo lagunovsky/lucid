@@ -29,7 +29,7 @@ Most keep-awake apps rely on power assertions, the same mechanism `caffeinate` u
 
 1. Download Lucid from the [latest release](https://github.com/lagunovsky/lucid/releases/latest) and move it to Applications.
 2. Open it — the ∞ icon appears in the menu bar.
-3. Click the icon, choose **Install Helper…** and enter your admin password. This is needed only once.
+3. Click the icon and choose **Install Helper…**. macOS opens System Settings → Login Items: turn on Lucid under "Allow in the Background". This is needed only once.
 
 Requires macOS 13 Ventura or later.
 
@@ -41,11 +41,11 @@ Requires macOS 13 Ventura or later.
 | Right-click | Turn sleep prevention on or off |
 | Option-click | Panel with helper status and **Uninstall Helper…** |
 
-A red dot on the icon means the helper isn't installed or needs an update.
+A red dot on the icon means the helper isn't installed or isn't allowed in System Settings yet.
 
 ## Uninstall
 
-Option-click the menu bar icon, choose **Uninstall Helper…**, then move Lucid to the Trash. If you delete the app first, the helper removes itself on the next restart.
+Option-click the menu bar icon, choose **Uninstall Helper…**, then move Lucid to the Trash. The helper lives inside the app, so nothing is left behind in system folders.
 
 ## Learn more
 

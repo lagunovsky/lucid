@@ -4,7 +4,7 @@
 
 macOS gives apps power assertions (`IOPMAssertion`, `caffeinate`) to prevent idle sleep. They don't cover closing the lid: unless an external display, power and an input device are connected (clamshell mode), the Mac sleeps as soon as the lid closes. The setting that does cover it is `pmset -a disablesleep 1`, and changing it requires root.
 
-So Lucid comes with a small helper, `com.lagunovsky.lucid.helper`, that runs as a LaunchDaemon and executes a fixed set of `pmset` commands when the app asks over XPC:
+So Lucid comes with a small helper, `com.lagunovsky.lucid.helper`, that runs as a root LaunchDaemon and executes a fixed set of `pmset` commands when the app asks over XPC:
 
 - `pmset -a disablesleep 1` / `0` — prevent or allow sleep
 - `pmset displaysleepnow` — turn the display off
@@ -12,10 +12,7 @@ So Lucid comes with a small helper, `com.lagunovsky.lucid.helper`, that runs as 
 
 That is all it can do. The app sends no command strings or paths, only which of these to run.
 
-Installed files:
-
-- `/Library/PrivilegedHelperTools/com.lagunovsky.lucid.helper`
-- `/Library/LaunchDaemons/com.lagunovsky.lucid.helper.plist`
+The helper ships inside the app bundle (`Contents/MacOS`, with its launchd plist in `Contents/Library/LaunchDaemons`) and is registered through Apple's `SMAppService`. Nothing is copied into system folders and Lucid never asks for your password itself: you allow it once in System Settings → General → Login Items & Extensions. Turning it off there, or choosing **Uninstall Helper…** in Lucid, stops the helper.
 
 ## Fail-safe
 
@@ -24,6 +21,7 @@ Installed files:
 - When the app quits, it turns sleep back on.
 - When the app's XPC connection drops, the helper forgets its request, which also covers a crash, force quit or `kill -9`.
 - On every start, including at boot, the helper turns sleep back on before accepting connections.
+- When launchd stops the helper (you turn it off in System Settings, uninstall it, or shut down), it turns sleep back on first.
 - If the helper restarts while Lucid is active, the app re-applies its state after reconnecting.
 
 Whenever Lucid isn't running, your Mac sleeps normally.
@@ -51,18 +49,9 @@ When a rule triggers, Lucid turns itself off. It doesn't force the Mac to sleep;
 
 - The helper accepts XPC messages only from an app with the bundle ID `com.lagunovsky.lucid`, signed by the same Apple Developer team as the helper. The system checks this for every message (`setCodeSigningRequirement`), not by looking up the sender's PID.
 - The team is read from the helper's own signature at runtime, so a fork signed by another team works with its own helper.
-- Installation runs `install-helper.sh` from the app bundle behind the standard administrator prompt. The script checks that the bundled helper is signed by the same team as the app before copying it.
+- No shell scripts run as root: the helper binary is part of the signed app bundle and runs only after you allow it in System Settings.
 - Debug builds (`./build.sh --debug`) skip the client check. Don't install them on a Mac you share.
 
-## Cleanup
+## Updates
 
-`install-helper.sh` records where the app was installed from. On every start the helper looks for the app at that path, in `/Applications` and via Spotlight. If the app is gone, the helper deletes its files and unloads itself.
-
-To remove the helper by hand:
-
-```bash
-sudo launchctl bootout system/com.lagunovsky.lucid.helper
-sudo rm /Library/PrivilegedHelperTools/com.lagunovsky.lucid.helper \
-        /Library/LaunchDaemons/com.lagunovsky.lucid.helper.plist
-sudo pmset -a disablesleep 0
-```
+After you replace Lucid with a newer version, the helper from the previous version may still be running. The app compares versions when it connects; on a mismatch it asks the old helper to quit, and launchd starts the new one from the updated bundle.

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import os.log
+import ServiceManagement
 import Shared
 
 @MainActor
@@ -8,13 +9,23 @@ class HelperClient: ObservableObject {
     static let shared = HelperClient()
     private let logger = Logger(subsystem: "com.lagunovsky.lucid", category: "HelperClient")
 
-    @Published private(set) var isConnected: Bool = false
-    @Published private(set) var isHelperInstalled: Bool = false
-    /// The installed helper was built from a different version than the one bundled with the app.
-    @Published private(set) var isHelperOutdated: Bool = false
+    enum HelperState {
+        /// Not registered with the system
+        case notInstalled
+        /// Registered, waiting for the user to allow it in System Settings → Login Items
+        case needsApproval
+        /// Allowed; launchd starts it on demand
+        case ready
+    }
 
-    /// The helper is missing or outdated, so the UI should offer to (re)install it.
-    var needsInstall: Bool { !isHelperInstalled || isHelperOutdated }
+    @Published private(set) var helperState: HelperState = .notInstalled
+    @Published private(set) var isConnected: Bool = false
+
+    /// The UI should offer to install or allow the helper.
+    var needsInstall: Bool { helperState != .ready }
+
+    /// The daemon lives inside the app bundle: Contents/Library/LaunchDaemons + Contents/MacOS.
+    private let service = SMAppService.daemon(plistName: HelperConstants.daemonPlistName)
 
     /// Longer than the helper's own pmset timeout, so a slow pmset isn't reported as a failure
     /// while the helper still applies it.
@@ -24,67 +35,114 @@ class HelperClient: ObservableObject {
     private var reconnectDelay: TimeInterval = 2
     private var reconnectTask: Task<Void, Never>?
     private var connection: NSXPCConnection?
+    private var approvalPollTimer: Timer?
+    /// Set once we've asked an outdated helper to quit, so a mismatch can't cause a restart loop.
+    private var didRestartOutdatedHelper = false
 
     private init() {
-        checkHelperInstalled()
-        if isHelperInstalled {
-            Task { await connect() }
-        }
+        refreshStatus()
     }
 
-    func checkHelperInstalled() {
-        isHelperInstalled = FileManager.default.fileExists(atPath: HelperConstants.helperPath)
+    // MARK: - Status
+
+    /// SMAppService has no change notification, so this is called whenever the answer may have
+    /// changed: at launch, when the panel opens, and periodically while waiting for approval.
+    func refreshStatus() {
+        let newState: HelperState
+        switch service.status {
+        case .enabled:
+            newState = .ready
+        case .requiresApproval:
+            newState = .needsApproval
+        case .notRegistered, .notFound:
+            newState = .notInstalled
+        @unknown default:
+            newState = .notInstalled
+        }
+
+        guard newState != helperState else { return }
+        logger.info("Helper state: \(String(describing: newState), privacy: .public)")
+        helperState = newState
+
+        if newState == .ready {
+            stopApprovalPolling()
+            Task { await connect() }
+        } else {
+            disconnect()
+        }
     }
 
     // MARK: - Install / Uninstall
 
+    /// Registers the helper, or sends the user to System Settings if it's waiting for approval.
     func installHelper() {
-        // Launched straight from Downloads, macOS runs the app from a temporary read-only copy.
-        // The helper would record that path, which disappears after a reboot.
+        // Launched straight from Downloads, macOS runs the app from a temporary read-only copy
+        // that disappears after a reboot, taking the registered helper with it.
         if Bundle.main.bundlePath.contains("/AppTranslocation/") {
             showError("Move Lucid to Applications first",
                       "Lucid is running from a temporary location. Move it to the Applications folder, open it again and then install the helper.")
             return
         }
-        guard runPrivileged(script: "install-helper.sh", failureTitle: "Couldn't install the helper") else { return }
-        checkHelperInstalled()
-        if isHelperInstalled {
-            Task { await connect() }
+
+        if helperState == .needsApproval {
+            openLoginItemsSettings()
+            return
+        }
+
+        do {
+            try service.register()
+        } catch {
+            // Registering a helper that still needs approval reports an error too; the status tells which.
+            refreshStatus()
+            guard helperState == .needsApproval else {
+                logger.error("Failed to register helper: \(error.localizedDescription, privacy: .public)")
+                showError("Couldn't install the helper", error.localizedDescription)
+                return
+            }
+        }
+
+        refreshStatus()
+        if helperState == .needsApproval {
+            openLoginItemsSettings()
         }
     }
 
     func uninstallHelper() {
-        guard runPrivileged(script: "uninstall-helper.sh", failureTitle: "Couldn't uninstall the helper") else { return }
-        disconnect()
-        isHelperOutdated = false
-        checkHelperInstalled()
+        Task {
+            do {
+                // launchd stops the helper with SIGTERM, and the helper restores sleep on its way out
+                try await service.unregister()
+            } catch {
+                logger.error("Failed to unregister helper: \(error.localizedDescription, privacy: .public)")
+                showError("Couldn't uninstall the helper", error.localizedDescription)
+            }
+            refreshStatus()
+        }
     }
 
-    /// Runs a script from the app bundle as root, behind the standard admin password prompt.
-    private func runPrivileged(script name: String, failureTitle: String) -> Bool {
-        guard let path = Bundle.main.path(forResource: name, ofType: nil) else {
-            logger.error("\(name, privacy: .public) not found in app bundle")
-            showError(failureTitle, "\(name) is missing from the app bundle.")
-            return false
+    private func openLoginItemsSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+        startApprovalPolling()
+    }
+
+    /// Picks up the approval soon after the user flips the switch in System Settings.
+    private func startApprovalPolling() {
+        approvalPollTimer?.invalidate()
+        let deadline = Date().addingTimeInterval(10 * 60)
+        approvalPollTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.refreshStatus()
+                if Date() > deadline {
+                    self.stopApprovalPolling()
+                }
+            }
         }
+    }
 
-        // `quoted form of` shell-quotes the path, which may contain spaces ("Lucid 2.app").
-        let escapedPath = path
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-        let source = "do shell script (quoted form of \"\(escapedPath)\") with administrator privileges"
-
-        var error: NSDictionary?
-        NSAppleScript(source: source)?.executeAndReturnError(&error)
-        guard let error else { return true }
-
-        let userCancelled = (error[NSAppleScript.errorNumber] as? Int) == -128
-        if !userCancelled {
-            let message = error[NSAppleScript.errorMessage] as? String ?? "Unknown error"
-            logger.error("\(name, privacy: .public) failed: \(message, privacy: .public)")
-            showError(failureTitle, message)
-        }
-        return false
+    private func stopApprovalPolling() {
+        approvalPollTimer?.invalidate()
+        approvalPollTimer = nil
     }
 
     private func showError(_ title: String, _ message: String) {
@@ -128,9 +186,19 @@ class HelperClient: ObservableObject {
 
         let version = await fetchVersion()
         guard connection === newConnection else { return }
-        isHelperOutdated = version != HelperConstants.helperVersion
-        if isHelperOutdated {
-            logger.warning("Helper version \(version ?? 0) differs from bundled \(HelperConstants.helperVersion)")
+        if version == HelperConstants.helperVersion {
+            didRestartOutdatedHelper = false
+        } else if !didRestartOutdatedHelper {
+            // After an app update the previous helper process is still running. Once it quits,
+            // launchd starts the binary from the updated bundle on the next request.
+            didRestartOutdatedHelper = true
+            logger.info("Helper version \(version ?? 0) differs from bundled \(HelperConstants.helperVersion), restarting it")
+            await requestQuit()
+            guard connection === newConnection else { return }
+            connectionLost()
+            return
+        } else {
+            logger.error("Helper still reports version \(version ?? 0) after restart, expected \(HelperConstants.helperVersion)")
         }
 
         reconnectDelay = minReconnectDelay
@@ -139,8 +207,8 @@ class HelperClient: ObservableObject {
 
     private func connectionLost() {
         tearDownConnection()
-        checkHelperInstalled()
-        guard isHelperInstalled else { return }
+        refreshStatus()
+        guard helperState == .ready else { return }
         scheduleReconnect()
     }
 
@@ -239,6 +307,14 @@ class HelperClient: ObservableObject {
         }
     }
 
+    private func requestQuit() async {
+        _ = await withProxy(defaultValue: false) { proxy, resume in
+            proxy.quit {
+                resume(true)
+            }
+        }
+    }
+
     func setSleepPrevention(enabled: Bool) async -> Bool {
         await withProxy(defaultValue: false) { proxy, resume in
             proxy.setSleepPrevention(enabled: enabled) { success, _ in
@@ -256,8 +332,8 @@ class HelperClient: ObservableObject {
     }
 
     /// Blocks until the helper replies, so the call completes before the process exits.
-    /// Used from applicationWillTerminate; the helper also restores sleep on its own
-    /// once the connection drops, so this is the fast path, not the only one.
+    /// Used from applicationWillTerminate; the helper also drops this client's request on its own
+    /// once the connection closes, so this is the fast path, not the only one.
     func setSleepPreventionSync(enabled: Bool) {
         guard let proxy = connection?.synchronousRemoteObjectProxyWithErrorHandler({ _ in }) as? HelperProtocol else {
             return

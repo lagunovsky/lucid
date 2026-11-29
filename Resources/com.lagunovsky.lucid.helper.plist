@@ -4,16 +4,19 @@
 <dict>
     <key>Label</key>
     <string>com.lagunovsky.lucid.helper</string>
-    <key>Program</key>
-    <string>/Library/PrivilegedHelperTools/com.lagunovsky.lucid.helper</string>
+    <key>BundleProgram</key>
+    <string>Contents/MacOS/com.lagunovsky.lucid.helper</string>
+    <key>AssociatedBundleIdentifiers</key>
+    <array>
+        <string>com.lagunovsky.lucid</string>
+    </array>
     <key>MachServices</key>
     <dict>
         <key>com.lagunovsky.lucid.helper</key>
         <true/>
     </dict>
+    <!-- Start at boot to clear a sleep flag left behind by a crash or power loss -->
     <key>RunAtLoad</key>
-    <true/>
-    <key>KeepAlive</key>
     <true/>
 </dict>
 </plist>

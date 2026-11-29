@@ -86,9 +86,11 @@ class SleepManager: ObservableObject {
             }
             .store(in: &cancellables)
 
-        helperClient.$isHelperInstalled
-            .sink { [weak self] installed in
-                guard let self, !installed, self.appState.isActive else { return }
+        // Uninstalled or switched off in System Settings: launchd stopped the helper,
+        // which restored sleep on its way out.
+        helperClient.$helperState
+            .sink { [weak self] state in
+                guard let self, state != .ready, self.appState.isActive else { return }
                 self.markInactive()
             }
             .store(in: &cancellables)
