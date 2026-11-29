@@ -10,18 +10,26 @@ CLEAN=false
 INSTALL=false
 RUN=false
 DEBUG=false
+DIST=false
 SIGN_ID=""
+VERSION=""
+BUILD_NUMBER=""
 
 usage() {
     cat <<EOF
-Usage: $0 [--debug] [--clean] [--install] [--run] [--sign-id=ID]
+Usage: $0 [--debug] [--dist] [--clean] [--install] [--run] [--sign-id=ID]
+          [--version=X.Y.Z] [--build-number=N]
 
-  --debug         Debug build (helper skips client signature verification)
-  --clean         Wipe .build before building
-  --install       Copy app to /Applications and restart a running helper (sudo)
-  --run           Launch the app after build (or after install if --install)
-  --sign-id=ID    Codesign identity (CN or SHA-1). Default: first
-                  "Developer ID Application" identity.
+  --debug           Debug build (helper skips client signature verification)
+  --dist            Distribution build: universal (arm64 + x86_64), secure timestamp
+                    for notarization
+  --clean           Wipe .build before building
+  --install         Copy app to /Applications and restart a running helper (sudo)
+  --run             Launch the app after build (or after install if --install)
+  --sign-id=ID      Codesign identity (CN or SHA-1). Default: first
+                    "Developer ID Application" identity.
+  --version=X.Y.Z   CFBundleShortVersionString of the bundle
+  --build-number=N  CFBundleVersion of the bundle
 EOF
 }
 
@@ -31,11 +39,19 @@ for arg in "$@"; do
         --install) INSTALL=true ;;
         --run) RUN=true ;;
         --debug) DEBUG=true ;;
+        --dist) DIST=true ;;
         --sign-id=*) SIGN_ID="${arg#--sign-id=}" ;;
+        --version=*) VERSION="${arg#--version=}" ;;
+        --build-number=*) BUILD_NUMBER="${arg#--build-number=}" ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown flag: $arg"; usage; exit 1 ;;
     esac
 done
+
+if $DIST && $DEBUG; then
+    echo "Error: --dist and --debug can't be combined"
+    exit 1
+fi
 
 if $CLEAN; then
     echo "Cleaning .build..."
@@ -43,14 +59,17 @@ if $CLEAN; then
 fi
 
 if $DEBUG; then
-    echo "Building Lucid (debug)..."
-    swift build -Xswiftc -DDEBUG
-    BUILD_DIR=".build/debug"
+    SWIFT_ARGS=(-c debug -Xswiftc -DDEBUG)
 else
-    echo "Building Lucid (release)..."
-    swift build -c release
-    BUILD_DIR=".build/release"
+    SWIFT_ARGS=(-c release)
 fi
+if $DIST; then
+    SWIFT_ARGS+=(--arch arm64 --arch x86_64)
+fi
+
+echo "Building Lucid (${SWIFT_ARGS[*]})..."
+swift build "${SWIFT_ARGS[@]}"
+BUILD_DIR="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)"
 
 APP_DIR="$BUILD_DIR/Lucid.app"
 CONTENTS_DIR="$APP_DIR/Contents"
@@ -69,6 +88,12 @@ cp Sources/Lucid/Resources/Info.plist "$CONTENTS_DIR/Info.plist"
 cp Sources/Lucid/Resources/Credits.rtf "$RESOURCES_DIR/Credits.rtf"
 cp Sources/Lucid/Resources/AppIcon.icns "$RESOURCES_DIR/AppIcon.icns"
 printf 'APPL????' > "$CONTENTS_DIR/PkgInfo"
+if [[ -n "$VERSION" ]]; then
+    plutil -replace CFBundleShortVersionString -string "$VERSION" "$CONTENTS_DIR/Info.plist"
+fi
+if [[ -n "$BUILD_NUMBER" ]]; then
+    plutil -replace CFBundleVersion -string "$BUILD_NUMBER" "$CONTENTS_DIR/Info.plist"
+fi
 # Readable by everyone regardless of the umask the sources were created with
 chmod -R u+rwX,go+rX "$APP_DIR"
 
@@ -91,11 +116,18 @@ if [[ -z "$SIGN_ID" ]]; then
     fi
 fi
 
+# Notarization requires a secure timestamp; local builds skip the round trip to Apple
+if $DIST; then
+    TIMESTAMP="--timestamp"
+else
+    TIMESTAMP="--timestamp=none"
+fi
+
 echo "Signing with: $SIGN_ID"
-codesign --force --sign "$SIGN_ID" --options runtime --timestamp=none \
+codesign --force --sign "$SIGN_ID" --options runtime "$TIMESTAMP" \
     --identifier "$HELPER_NAME" \
     "$MACOS_DIR/$HELPER_NAME"
-codesign --force --sign "$SIGN_ID" --options runtime --timestamp=none \
+codesign --force --sign "$SIGN_ID" --options runtime "$TIMESTAMP" \
     "$APP_DIR"
 
 echo "Build complete: $APP_DIR"

@@ -49,3 +49,29 @@ Test the helper from `/Applications/Lucid.app` (`--install`): the registration b
 ## App icon
 
 `Sources/Lucid/Resources/Lucid.icon` is the Icon Composer source. Export it as a 1024×1024 PNG to `Sources/Lucid/Resources/AppIcon-master.png`, then run `./scripts/build-icon.sh`.
+
+## Releasing
+
+Pushing a tag `vX.Y.Z` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml): it builds a universal binary, signs it with Developer ID, notarizes and staples it, and publishes `Lucid-X.Y.Z.zip` as a GitHub release with generated notes. The build number is the commit count.
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The workflow needs these repository secrets:
+
+| Secret | Value |
+|---|---|
+| `DEVELOPER_ID_P12_BASE64` | The Developer ID Application certificate with its private key, exported as `.p12` and base64-encoded |
+| `DEVELOPER_ID_P12_PASSWORD` | The password chosen when exporting the `.p12` |
+| `NOTARY_KEY_P8_BASE64` | An App Store Connect API key (`.p8`, Developer role), base64-encoded |
+| `NOTARY_KEY_ID` | The key's ID |
+| `NOTARY_ISSUER_ID` | The issuer ID shown above the list of keys |
+
+To release from your own Mac instead, save notarization credentials once and run the same script:
+
+```bash
+xcrun notarytool store-credentials lucid --key AuthKey_XXXX.p8 --key-id XXXX --issuer <issuer-id>
+NOTARY_PROFILE=lucid scripts/release.sh 1.0.0   # → dist/Lucid-1.0.0.zip
+```
