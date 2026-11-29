@@ -41,7 +41,6 @@ class SleepManager: ObservableObject {
     }
 
     private func setupBindings() {
-        // Sync monitor states to AppState
         powerMonitor.$batteryLevel
             .sink { [weak self] value in self?.appState.batteryLevel = value }
             .store(in: &cancellables)
@@ -97,7 +96,6 @@ class SleepManager: ObservableObject {
     }
 
     private func setupMonitorCallbacks() {
-        // Handle power source changes
         powerMonitor.onPowerSourceChanged = { [weak self] isOnACPower in
             Task { @MainActor in
                 if isOnACPower {
@@ -148,7 +146,6 @@ class SleepManager: ObservableObject {
     }
 
     private func startPolicyTimer() {
-        // Check policy every 30 seconds
         policyTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.evaluateSleepPolicy()
@@ -302,7 +299,6 @@ class SleepManager: ObservableObject {
             return
         }
 
-        // Otherwise continue preventing sleep
     }
 
     private func handlePowerConnected() {
@@ -324,7 +320,7 @@ class SleepManager: ObservableObject {
     // MARK: - Lifecycle
 
     /// The app always starts inactive: the helper keeps prevention only for connected clients,
-    /// so a flag set before launch belongs to someone else (another user's Lucid, manual pmset).
+    /// so there is no earlier activation to pick up.
     func applicationDidFinishLaunching() {
         guard appState.activateAtLaunch else { return }
         if helperClient.isConnected {

@@ -49,7 +49,6 @@ class DisplayMonitor: ObservableObject {
             return
         }
 
-        // Check if any display is external (not built-in)
         var foundExternal = false
         let count = min(Int(displayCountResult), maxDisplays)
         for i in 0..<count {

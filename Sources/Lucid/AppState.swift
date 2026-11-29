@@ -33,7 +33,6 @@ class AppState: ObservableObject {
     }
     @Published var criticalThreshold: Int {
         didSet {
-            // Ensure critical < low
             if criticalThreshold >= lowThreshold {
                 criticalThreshold = max(1, lowThreshold - 1)
             }
@@ -44,7 +43,6 @@ class AppState: ObservableObject {
     }
     @Published var lowThreshold: Int {
         didSet {
-            // Ensure low > critical
             if lowThreshold <= criticalThreshold {
                 lowThreshold = min(50, criticalThreshold + 1)
             }
@@ -79,7 +77,6 @@ class AppState: ObservableObject {
     private init() {
         let defaults = UserDefaults.standard
 
-        // Load persisted settings
         if let durationRaw = defaults.string(forKey: "selectedDuration"),
            let duration = Duration(rawValue: durationRaw) {
             self.selectedDuration = duration

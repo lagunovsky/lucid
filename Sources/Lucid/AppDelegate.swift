@@ -76,7 +76,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             self?.panelController.showAdvancedOptions = false
         }
 
-        // Set initial height
         let initialHeight = panelController.calculateHeight()
         panel.setContentSize(NSSize(width: 250, height: initialHeight))
     }
@@ -90,7 +89,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if let infinityImage = NSImage(systemSymbolName: "infinity", accessibilityDescription: "Lucid")?
             .withSymbolConfiguration(config) {
 
-            // Remove previous dot overlay if exists
             dotOverlayView?.removeFromSuperview()
             dotOverlayView = nil
 
@@ -99,7 +97,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             button.appearsDisabled = !appState.isActive
 
             if needsHelper {
-                // Add red dot overlay
+                // Red dot: the helper isn't installed or allowed yet
                 let iconSize = infinityImage.size
                 let dotSize: CGFloat = 5
 

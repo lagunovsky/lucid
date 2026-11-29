@@ -91,7 +91,6 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
             mainStack.widthAnchor.constraint(equalToConstant: containerWidth)
         ])
 
-        // Build UI
         mainStack.addArrangedSubview(createHeaderSection())
         mainStack.addArrangedSubview(createDivider())
         mainStack.addArrangedSubview(createStatusSection())
@@ -146,7 +145,6 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
             .sink { [weak self] _ in self?.updateHeaderState() }
             .store(in: &cancellables)
 
-        // Update footer when helper install state changes
         helperClient.$helperState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateFooter() }
@@ -173,7 +171,6 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
     // MARK: - ExpandableSectionDelegate
 
     func sectionWillToggle(section: ExpandableSectionView, expanding: Bool) {
-        // Save state
         if section === durationSection {
             appState.durationSectionExpanded = expanding
         } else if section === settingsSection {
@@ -183,16 +180,13 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         // The section has already flipped isExpanded, so this is the target height
         let newPanelHeight = calculateHeight()
 
-        // Single animation context for everything
         NSAnimationContext.runAnimationGroup { context in
             context.duration = animationDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             context.allowsImplicitAnimation = true
 
-            // Animate section constraint
             section.setExpanded(expanding, animated: true)
 
-            // Animate panel height
             if let panel = panel {
                 var newFrame = panel.frame
                 let topY = newFrame.maxY
@@ -201,7 +195,6 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
                 panel.animator().setFrame(newFrame, display: false)
             }
 
-            // Animate chevron
             section.rotateChevron(expanded: expanding)
         }
     }
@@ -345,29 +338,19 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
     private func updateHelperStatusRow() {
         guard statusStack != nil else { return }
 
-        // Remove existing helper row
         if let row = helperStatusRow {
             statusStack.removeArrangedSubview(row)
             row.removeFromSuperview()
             helperStatusRow = nil
         }
 
-        // Add helper row if advanced options shown
         if showAdvancedOptions {
             let row = createInfoRow(key: "helper", icon: "link", label: "Helper")
             helperStatusRow = row
             statusStack.addArrangedSubview(row)
         }
 
-        // Update panel height
-        if let panel = panel {
-            let newHeight = calculateHeight()
-            var newFrame = panel.frame
-            let topY = newFrame.maxY
-            newFrame.size.height = newHeight
-            newFrame.origin.y = topY - newHeight
-            panel.setFrame(newFrame, display: true)
-        }
+        resizePanelToFit()
     }
 
     // MARK: - Content
@@ -423,7 +406,6 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
     private func updateFooter() {
         guard footerStack != nil else { return }
 
-        // Remove existing rows
         if let row = uninstallRow {
             footerStack.removeArrangedSubview(row)
             row.removeFromSuperview()
@@ -435,7 +417,6 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
             installRow = nil
         }
 
-        // Add appropriate row
         if helperClient.needsInstall {
             let row = createInstallHelperRow()
             installRow = row
@@ -449,15 +430,17 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
             footerStack.insertArrangedSubview(row, at: 0)
         }
 
-        // Update panel height
-        if let panel = panel {
-            let newHeight = calculateHeight()
-            var newFrame = panel.frame
-            let topY = newFrame.maxY
-            newFrame.size.height = newHeight
-            newFrame.origin.y = topY - newHeight
-            panel.setFrame(newFrame, display: true)
-        }
+        resizePanelToFit()
+    }
+
+    /// Keeps the top edge in place, so the panel grows and shrinks downwards from the menu bar.
+    private func resizePanelToFit() {
+        guard let panel else { return }
+        let newHeight = calculateHeight()
+        var newFrame = panel.frame
+        newFrame.origin.y = newFrame.maxY - newHeight
+        newFrame.size.height = newHeight
+        panel.setFrame(newFrame, display: true)
     }
 
     @objc private func showAbout() {

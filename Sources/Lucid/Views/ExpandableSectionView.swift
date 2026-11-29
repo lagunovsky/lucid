@@ -49,30 +49,25 @@ class ExpandableSectionView: NSView {
     private func setupUI() {
         translatesAutoresizingMaskIntoConstraints = false
 
-        // Header container
         headerContainer = NSView()
         headerContainer.translatesAutoresizingMaskIntoConstraints = false
 
-        // Header background for hover
         headerBackground = ColorView()
         headerBackground.layer?.cornerRadius = 6
         headerBackground.translatesAutoresizingMaskIntoConstraints = false
         headerContainer.addSubview(headerBackground)
 
-        // Icon
         let iconView = NSImageView()
         iconView.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
         iconView.contentTintColor = .secondaryLabelColor
         iconView.translatesAutoresizingMaskIntoConstraints = false
 
-        // Title
         let titleLabel = NSTextField(labelWithString: title)
         titleLabel.font = .systemFont(ofSize: 13)
         titleLabel.lineBreakMode = .byClipping
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        // Chevron
         chevronImageView = NSImageView()
         let chevronConfig = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
         chevronImageView.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)?
@@ -86,21 +81,17 @@ class ExpandableSectionView: NSView {
         headerContainer.addSubview(titleLabel)
         headerContainer.addSubview(chevronImageView)
 
-        // Click gesture on header
         let clickGesture = NSClickGestureRecognizer(target: self, action: #selector(toggle))
         headerContainer.addGestureRecognizer(clickGesture)
 
-        // Content container with clipping
         contentContainer = ColorView(backgroundColor: .overlay(0.1))
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
         contentContainer.layer?.masksToBounds = true
 
-        // Top border
         let topBorder = ColorView(backgroundColor: .overlay(0.15))
         topBorder.translatesAutoresizingMaskIntoConstraints = false
         contentContainer.addSubview(topBorder)
 
-        // Bottom border
         let bottomBorder = ColorView(backgroundColor: .overlay(0.15))
         bottomBorder.translatesAutoresizingMaskIntoConstraints = false
         contentContainer.addSubview(bottomBorder)
@@ -128,7 +119,6 @@ class ExpandableSectionView: NSView {
 
         NSLayoutConstraint.activate([
             chevronTrailingConstraint,
-            // Header
             headerContainer.topAnchor.constraint(equalTo: topAnchor),
             headerContainer.leadingAnchor.constraint(equalTo: leadingAnchor),
             headerContainer.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -150,14 +140,12 @@ class ExpandableSectionView: NSView {
 
             chevronImageView.centerYAnchor.constraint(equalTo: headerContainer.centerYAnchor),
 
-            // Content container
             contentContainer.topAnchor.constraint(equalTo: headerContainer.bottomAnchor),
             contentContainer.leadingAnchor.constraint(equalTo: leadingAnchor),
             contentContainer.trailingAnchor.constraint(equalTo: trailingAnchor),
             contentContainer.bottomAnchor.constraint(equalTo: bottomAnchor),
             contentHeightConstraint,
 
-            // Content view pinned to top
             contentView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
             contentView.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             contentView.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor)
@@ -224,7 +212,6 @@ class ExpandableSectionView: NSView {
             newChevron.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor, constant: trailingOffset)
         ])
 
-        // Cross-fade animation
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.15
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)

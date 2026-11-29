@@ -24,7 +24,6 @@ class HoverRowView: NSView {
     private func setupUI() {
         translatesAutoresizingMaskIntoConstraints = false
 
-        // Background view with margins
         backgroundView = ColorView()
         backgroundView.layer?.cornerRadius = 6
         backgroundView.translatesAutoresizingMaskIntoConstraints = false
