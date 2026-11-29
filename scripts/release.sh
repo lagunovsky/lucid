@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds a universal, signed and notarized Lucid.app and packs it into dist/Lucid-<version>.zip.
+# Builds a universal, signed and notarized Lucid.app and packs it into dist/Lucid-<version>.dmg.
 #
 # Usage: scripts/release.sh <version>
 #
@@ -21,31 +21,49 @@ else
     exit 1
 fi
 
-./build.sh --clean --dist --version="$VERSION" --build-number="$(git rev-list --count HEAD)"
+SIGN_ID="$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | sed 's/.*"\(.*\)".*/\1/')"
+if [[ -z "$SIGN_ID" ]]; then
+    echo "Error: no Developer ID Application identity in the keychain" >&2
+    exit 1
+fi
+
+notarize() {
+    local file="$1" result status
+    echo "Notarizing $(basename "$file")..."
+    result="$(xcrun notarytool submit "$file" "${NOTARY_AUTH[@]}" --wait --output-format json)"
+    status="$(plutil -extract status raw -o - - <<<"$result")"
+    if [[ "$status" != "Accepted" ]]; then
+        echo "Notarization failed: $status" >&2
+        xcrun notarytool log "$(plutil -extract id raw -o - - <<<"$result")" "${NOTARY_AUTH[@]}" >&2 || true
+        exit 1
+    fi
+}
+
+./build.sh --clean --dist --sign-id="$SIGN_ID" --version="$VERSION" --build-number="$(git rev-list --count HEAD)"
 APP="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Lucid.app"
 
 DIST_DIR="$ROOT_DIR/dist"
 rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
 
-echo "Submitting for notarization..."
-SUBMISSION="$DIST_DIR/notarize.zip"
-ditto -c -k --keepParent "$APP" "$SUBMISSION"
-RESULT="$(xcrun notarytool submit "$SUBMISSION" "${NOTARY_AUTH[@]}" --wait --output-format json)"
-rm "$SUBMISSION"
-
-STATUS="$(plutil -extract status raw -o - - <<<"$RESULT")"
-if [[ "$STATUS" != "Accepted" ]]; then
-    echo "Notarization failed: $STATUS" >&2
-    SUBMISSION_ID="$(plutil -extract id raw -o - - <<<"$RESULT")"
-    xcrun notarytool log "$SUBMISSION_ID" "${NOTARY_AUTH[@]}" >&2 || true
-    exit 1
-fi
-
-echo "Stapling..."
+# The app gets its own ticket, so it opens offline once copied out of the disk image
+ditto -c -k --keepParent "$APP" "$DIST_DIR/Lucid.zip"
+notarize "$DIST_DIR/Lucid.zip"
+rm "$DIST_DIR/Lucid.zip"
 xcrun stapler staple "$APP"
-spctl --assess --type execute --verbose "$APP"
 
-ARCHIVE="$DIST_DIR/Lucid-$VERSION.zip"
-ditto -c -k --keepParent "$APP" "$ARCHIVE"
-echo "Release archive: $ARCHIVE"
+echo "Creating disk image..."
+STAGING="$DIST_DIR/dmg"
+mkdir -p "$STAGING"
+ditto "$APP" "$STAGING/Lucid.app"
+ln -s /Applications "$STAGING/Applications"
+DMG="$DIST_DIR/Lucid-$VERSION.dmg"
+hdiutil create -volname "Lucid" -srcfolder "$STAGING" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+rm -rf "$STAGING"
+
+codesign --force --sign "$SIGN_ID" --timestamp "$DMG"
+notarize "$DMG"
+xcrun stapler staple "$DMG"
+
+spctl --assess --type open --context context:primary-signature --verbose "$DMG"
+echo "Release image: $DMG"

@@ -27,7 +27,7 @@ Most keep-awake apps rely on power assertions, the same mechanism `caffeinate` u
 
 ## Install
 
-1. Download Lucid from the [latest release](https://github.com/lagunovsky/lucid/releases/latest) and move it to Applications.
+1. Download the disk image from the [latest release](https://github.com/lagunovsky/lucid/releases/latest), open it and drag Lucid to Applications.
 2. Open it — the ∞ icon appears in the menu bar.
 3. Click the icon and choose **Install Helper…**. macOS opens System Settings → Login Items: turn on Lucid under "Allow in the Background". This is needed only once.
 

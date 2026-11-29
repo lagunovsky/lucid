@@ -60,7 +60,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" "dist/Lucid-$VERSION.zip" \
+          gh release create "$GITHUB_REF_NAME" "dist/Lucid-$VERSION.dmg" \
             --title "Lucid $VERSION" \
             --generate-notes \
             --verify-tag

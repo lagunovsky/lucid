@@ -52,7 +52,7 @@ Test the helper from `/Applications/Lucid.app` (`--install`): the registration b
 
 ## Releasing
 
-Pushing a tag `vX.Y.Z` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml): it builds a universal binary, signs it with Developer ID, notarizes and staples it, and publishes `Lucid-X.Y.Z.zip` as a GitHub release with generated notes. The build number is the commit count.
+Pushing a tag `vX.Y.Z` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml): it builds a universal binary, signs it with Developer ID, notarizes and staples it, and publishes `Lucid-X.Y.Z.dmg` as a GitHub release with generated notes. The build number is the commit count.
 
 ```bash
 git tag v1.0.0
@@ -73,5 +73,5 @@ To release from your own Mac instead, save notarization credentials once and run
 
 ```bash
 xcrun notarytool store-credentials lucid --key AuthKey_XXXX.p8 --key-id XXXX --issuer <issuer-id>
-NOTARY_PROFILE=lucid scripts/release.sh 1.0.0   # → dist/Lucid-1.0.0.zip
+NOTARY_PROFILE=lucid scripts/release.sh 1.0.0   # → dist/Lucid-1.0.0.dmg
 ```
