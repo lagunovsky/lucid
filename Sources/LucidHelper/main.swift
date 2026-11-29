@@ -28,94 +28,75 @@ func getOwnTeamID() -> String? {
     return teamID
 }
 
-func verifyClient(connection: NSXPCConnection) -> Bool {
-    #if DEBUG
-    // Skip verification in debug builds
-    return true
-    #else
-    // Get our own Team ID from signature
-    guard let teamID = getOwnTeamID() else {
-        // Helper not signed, reject all connections in release
-        return false
-    }
-
-    let pid = connection.processIdentifier
-
-    // Get SecCode for the connecting process
-    var code: SecCode?
-    let status = SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code)
-
-    guard status == errSecSuccess, let secCode = code else {
-        return false
-    }
-
-    // Verify client has same bundle ID and Team ID as us
-    let requirement = "identifier \"\(HelperConstants.appBundleId)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
-    var requirementRef: SecRequirement?
-
-    guard SecRequirementCreateWithString(requirement as CFString, [], &requirementRef) == errSecSuccess,
-          let req = requirementRef else {
-        return false
-    }
-
-    return SecCodeCheckValidity(secCode, [], req) == errSecSuccess
-    #endif
+/// Requirement every client must satisfy: the app's bundle ID, signed by the same team as the helper.
+/// nil if the helper itself has no Team ID (unsigned or ad-hoc signed).
+func makeClientRequirement() -> String? {
+    guard let teamID = getOwnTeamID() else { return nil }
+    return "identifier \"\(HelperConstants.appBundleId)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
 }
 
 // MARK: - App Detection
 
+/// Path of the app that installed the helper, passed by install-helper.sh in ProgramArguments.
+func recordedAppPath() -> String? {
+    let args = CommandLine.arguments
+    guard let index = args.firstIndex(of: "--app-path"), index + 1 < args.count else { return nil }
+    return args[index + 1]
+}
+
+/// Errs on the side of "installed": a false negative deletes a helper the user still needs.
 func isAppInstalled() -> Bool {
-    // Check common locations for Lucid.app
-    let searchPaths = [
-        "/Applications/Lucid.app",
-        NSString("~/Applications/Lucid.app").expandingTildeInPath,
-    ]
-
-    for path in searchPaths {
-        if FileManager.default.fileExists(atPath: path) {
-            return true
-        }
+    let knownPaths = [recordedAppPath(), "/Applications/Lucid.app"].compactMap { $0 }
+    if knownPaths.contains(where: { FileManager.default.fileExists(atPath: $0) }) {
+        return true
     }
+    // The app was moved somewhere else. Ask Spotlight; if it can't answer, keep the helper.
+    return spotlightFindsApp() ?? true
+}
 
-    // Use mdfind to search by bundle identifier
+/// nil when Spotlight could not answer (failed to run or timed out).
+func spotlightFindsApp() -> Bool? {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
     process.arguments = ["kMDItemCFBundleIdentifier == '\(HelperConstants.appBundleId)'"]
-
     let pipe = Pipe()
     process.standardOutput = pipe
+    process.standardError = FileHandle.nullDevice
 
     do {
         try process.run()
-        process.waitUntilExit()
-
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        if let output = String(data: data, encoding: .utf8), !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return true
-        }
     } catch {
-        // mdfind failed, assume app exists to be safe
-        return true
+        return nil
     }
 
-    return false
+    let exited = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async {
+        process.waitUntilExit()
+        exited.signal()
+    }
+    guard exited.wait(timeout: .now() + 10) == .success else {
+        process.terminate()
+        return nil
+    }
+    guard process.terminationStatus == 0 else { return nil }
+
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    let output = String(data: data, encoding: .utf8) ?? ""
+    return !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 }
 
-func uninstallSelf() {
+func uninstallSelf() -> Never {
     logger.info("App not found, uninstalling helper")
 
-    // Re-enable sleep first
-    let pmset = Process()
-    pmset.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
-    pmset.arguments = ["-a", "disablesleep", "0"]
-    do {
-        try pmset.run()
-        pmset.waitUntilExit()
-    } catch {
-        logger.error("Failed to run pmset: \(error.localizedDescription)")
+    // Files first: `launchctl bootout` sends SIGTERM to this very process.
+    for path in [HelperConstants.plistPath, HelperConstants.helperPath] {
+        do {
+            try FileManager.default.removeItem(atPath: path)
+        } catch {
+            logger.error("Failed to remove \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 
-    // Bootout from launchd first
     let launchctl = Process()
     launchctl.executableURL = URL(fileURLWithPath: "/bin/launchctl")
     launchctl.arguments = ["bootout", "system/\(HelperConstants.serviceName)"]
@@ -123,19 +104,7 @@ func uninstallSelf() {
         try launchctl.run()
         launchctl.waitUntilExit()
     } catch {
-        logger.error("Failed to run launchctl: \(error.localizedDescription)")
-    }
-
-    // Remove files
-    do {
-        try FileManager.default.removeItem(atPath: HelperConstants.plistPath)
-    } catch {
-        logger.error("Failed to remove plist: \(error.localizedDescription)")
-    }
-    do {
-        try FileManager.default.removeItem(atPath: HelperConstants.helperPath)
-    } catch {
-        logger.error("Failed to remove helper: \(error.localizedDescription)")
+        logger.error("Failed to run launchctl: \(error.localizedDescription, privacy: .public)")
     }
 
     exit(0)
@@ -143,22 +112,31 @@ func uninstallSelf() {
 
 // MARK: - XPC Listener
 
-class HelperDelegate: NSObject, NSXPCListenerDelegate {
+final class HelperDelegate: NSObject, NSXPCListenerDelegate {
+    #if !DEBUG
+    private let clientRequirement = makeClientRequirement()
+    #endif
+
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        // Verify client signature
-        guard verifyClient(connection: connection) else {
+        #if !DEBUG
+        guard let clientRequirement else {
+            logger.error("Helper has no Team ID, rejecting connection")
             return false
         }
+        // Checked by the system against the audit token of every message. A PID lookup can be
+        // raced: the client exits and its PID is reused by another process.
+        connection.setCodeSigningRequirement(clientRequirement)
+        #endif
 
+        let clientID = SleepController.shared.register()
         connection.exportedInterface = NSXPCInterface(with: HelperProtocol.self)
-        connection.exportedObject = HelperTool()
+        connection.exportedObject = HelperTool(clientID: clientID)
 
         connection.invalidationHandler = {
-            // Connection was invalidated
+            SleepController.shared.unregister(clientID)
         }
-
         connection.interruptionHandler = {
-            // Connection was interrupted
+            SleepController.shared.unregister(clientID)
         }
 
         connection.resume()
@@ -166,7 +144,10 @@ class HelperDelegate: NSObject, NSXPCListenerDelegate {
     }
 }
 
-// Check if app is installed on startup (skip in debug builds)
+// MARK: - Startup
+
+SleepController.shared.restoreSleep()
+
 #if !DEBUG
 if !isAppInstalled() {
     uninstallSelf()

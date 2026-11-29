@@ -1,5 +1,14 @@
 import Foundation
 import IOKit.ps
+import os.log
+
+private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
+    guard let context else { return }
+    let monitor = Unmanaged<PowerMonitor>.fromOpaque(context).takeUnretainedValue()
+    Task { @MainActor in
+        monitor.update()
+    }
+}
 
 @MainActor
 class PowerMonitor: ObservableObject {
@@ -9,26 +18,31 @@ class PowerMonitor: ObservableObject {
     @Published private(set) var isOnACPower: Bool = true
     @Published private(set) var isCharging: Bool = false
 
-    private var timer: Timer?
-    private let pollInterval: TimeInterval = 10.0
+    private let logger = Logger(subsystem: "com.lagunovsky.lucid", category: "PowerMonitor")
+    private var runLoopSource: CFRunLoopSource?
 
     var onPowerSourceChanged: ((Bool) -> Void)?
 
     private init() {
         update()
-        startPolling()
+        registerForNotifications()
     }
 
     deinit {
-        timer?.invalidate()
+        if let source = runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
     }
 
-    private func startPolling() {
-        timer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.update()
-            }
+    /// Fires on any power source change: plug/unplug, charging state, battery percentage.
+    private func registerForNotifications() {
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        guard let source = IOPSNotificationCreateRunLoopSource(powerSourceCallback, context)?.takeRetainedValue() else {
+            logger.error("Failed to create power source notification")
+            return
         }
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        runLoopSource = source
     }
 
     func update() {
@@ -44,28 +58,25 @@ class PowerMonitor: ObservableObject {
             return
         }
 
-        for source in sources {
-            guard let info = IOPSGetPowerSourceDescription(snapshot, source)?.takeUnretainedValue() as? [String: Any] else {
-                continue
-            }
+        // What the Mac is running on right now: AC, internal battery or a UPS
+        let providing = IOPSGetProvidingPowerSourceType(snapshot)?.takeUnretainedValue() as String?
+        isOnACPower = providing.map { $0 == kIOPSACPowerValue } ?? true
 
-            // Battery level
-            if let capacity = info[kIOPSCurrentCapacityKey] as? Int {
-                batteryLevel = capacity
-            }
+        let descriptions = sources.compactMap {
+            IOPSGetPowerSourceDescription(snapshot, $0)?.takeUnretainedValue() as? [String: Any]
+        }
+        // The internal battery is what the thresholds are about; a UPS only counts without one
+        let battery = descriptions.first { $0[kIOPSTypeKey] as? String == kIOPSInternalBatteryType }
+            ?? descriptions.first
 
-            // Power source state
-            if let state = info[kIOPSPowerSourceStateKey] as? String {
-                isOnACPower = (state == kIOPSACPowerValue)
+        if let battery {
+            if let current = battery[kIOPSCurrentCapacityKey] as? Int,
+               let max = battery[kIOPSMaxCapacityKey] as? Int, max > 0 {
+                batteryLevel = current * 100 / max
             }
-
-            // Charging state
-            if let charging = info[kIOPSIsChargingKey] as? Bool {
-                isCharging = charging
-            }
+            isCharging = battery[kIOPSIsChargingKey] as? Bool ?? false
         }
 
-        // Notify if power source changed
         if previousACPower != isOnACPower {
             onPowerSourceChanged?(isOnACPower)
         }

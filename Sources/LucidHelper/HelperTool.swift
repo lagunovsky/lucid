@@ -2,41 +2,18 @@ import Foundation
 import os.log
 import Shared
 
-class HelperTool: NSObject, HelperProtocol {
-    private let logger = Logger(subsystem: HelperConstants.serviceName, category: "HelperTool")
+private let logger = Logger(subsystem: HelperConstants.serviceName, category: "HelperTool")
 
-    func setSleepPrevention(enabled: Bool, withReply reply: @escaping (Bool, String?) -> Void) {
-        let value = enabled ? "1" : "0"
-        let result = runPmset(arguments: ["-a", "disablesleep", value])
-        reply(result.success, result.error)
+// MARK: - pmset
+
+enum Pmset {
+    struct Result {
+        let success: Bool
+        let output: String?
+        let error: String?
     }
 
-    func sleepDisplayNow(withReply reply: @escaping (Bool, String?) -> Void) {
-        let result = runPmset(arguments: ["displaysleepnow"])
-        reply(result.success, result.error)
-    }
-
-    func getSleepPreventionStatus(withReply reply: @escaping (Bool) -> Void) {
-        let result = runPmset(arguments: ["-g"])
-
-        if result.success, let output = result.output {
-            // Parse output for "SleepDisabled" line and check if value is 1
-            // Format: " SleepDisabled        1"
-            for line in output.components(separatedBy: "\n") {
-                if line.contains("SleepDisabled") {
-                    let trimmed = line.trimmingCharacters(in: .whitespaces)
-                    let isDisabled = trimmed.hasSuffix("1")
-                    reply(isDisabled)
-                    return
-                }
-            }
-            reply(false)
-        } else {
-            reply(false)
-        }
-    }
-
-    private func runPmset(arguments: [String]) -> (success: Bool, output: String?, error: String?) {
+    static func run(_ arguments: [String], timeout: TimeInterval = 5.0) -> Result {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
         process.arguments = arguments
@@ -48,32 +25,117 @@ class HelperTool: NSObject, HelperProtocol {
 
         do {
             try process.run()
-
-            // Wait with timeout
-            let workItem = DispatchWorkItem { process.waitUntilExit() }
-            DispatchQueue.global().async(execute: workItem)
-            let result = workItem.wait(timeout: .now() + 5.0)
-
-            if result == .timedOut {
-                process.terminate()
-                logger.error("pmset timed out")
-                return (false, nil, "Process timed out")
-            }
-
-            let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
-            let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
-
-            let output = String(data: outputData, encoding: .utf8)
-            let error = String(data: errorData, encoding: .utf8)
-
-            let success = process.terminationStatus == 0
-            if !success {
-                logger.error("pmset failed with status \(process.terminationStatus): \(error ?? "no error output")")
-            }
-            return (success, output, error?.isEmpty == false ? error : nil)
         } catch {
-            logger.error("Failed to run pmset: \(error.localizedDescription)")
-            return (false, nil, error.localizedDescription)
+            logger.error("Failed to run pmset: \(error.localizedDescription, privacy: .public)")
+            return Result(success: false, output: nil, error: error.localizedDescription)
         }
+
+        let exited = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            process.waitUntilExit()
+            exited.signal()
+        }
+        if exited.wait(timeout: .now() + timeout) == .timedOut {
+            process.terminate()
+            logger.error("pmset \(arguments.joined(separator: " "), privacy: .public) timed out")
+            return Result(success: false, output: nil, error: "Process timed out")
+        }
+
+        let output = String(data: outputPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
+        let error = String(data: errorPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
+
+        let success = process.terminationStatus == 0
+        if !success {
+            logger.error("pmset failed with status \(process.terminationStatus): \(error ?? "no error output", privacy: .public)")
+        }
+        return Result(success: success, output: output, error: error?.isEmpty == false ? error : nil)
+    }
+}
+
+// MARK: - Sleep Controller
+
+/// Owns the `disablesleep` flag. It is a persistent system setting that survives app crashes
+/// and reboots, so it is derived from live connections here: sleep is prevented while at least
+/// one connected client asks for it. When that client goes away (quit, crash, kill -9), sleep is
+/// restored. Neither a dead app nor an idle connection from some other process can hold it.
+final class SleepController {
+    static let shared = SleepController()
+
+    /// Serializes client bookkeeping with every `disablesleep` write.
+    private let lock = NSLock()
+    /// Connected clients and whether each one wants sleep prevented.
+    private var clients: [UUID: Bool] = [:]
+
+    func register() -> UUID {
+        lock.lock()
+        defer { lock.unlock() }
+        let id = UUID()
+        clients[id] = false
+        return id
+    }
+
+    /// Idempotent: invalidation and interruption may both fire for the same connection.
+    func unregister(_ id: UUID) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let wanted = clients.removeValue(forKey: id), wanted else { return }
+        logger.info("Client that prevented sleep disconnected")
+        _ = apply()
+    }
+
+    func setPreventsSleep(_ prevents: Bool, for id: UUID) -> Pmset.Result {
+        lock.lock()
+        defer { lock.unlock() }
+        clients[id] = prevents
+        return apply()
+    }
+
+    /// At startup no client can be connected, so a set flag is a leftover from a crash or power loss.
+    func restoreSleep() {
+        lock.lock()
+        defer { lock.unlock() }
+        _ = Pmset.run(["-a", "disablesleep", "0"])
+    }
+
+    private func apply() -> Pmset.Result {
+        let disabled = clients.values.contains(true)
+        return Pmset.run(["-a", "disablesleep", disabled ? "1" : "0"])
+    }
+}
+
+// MARK: - XPC Interface
+
+/// One instance per connection, so requests are attributed to the client that sent them.
+final class HelperTool: NSObject, HelperProtocol {
+    private let clientID: UUID
+
+    init(clientID: UUID) {
+        self.clientID = clientID
+    }
+
+    func setSleepPrevention(enabled: Bool, withReply reply: @escaping (Bool, String?) -> Void) {
+        let result = SleepController.shared.setPreventsSleep(enabled, for: clientID)
+        reply(result.success, result.error)
+    }
+
+    func sleepDisplayNow(withReply reply: @escaping (Bool, String?) -> Void) {
+        let result = Pmset.run(["displaysleepnow"])
+        reply(result.success, result.error)
+    }
+
+    func getSleepPreventionStatus(withReply reply: @escaping (Bool) -> Void) {
+        let result = Pmset.run(["-g"])
+        guard result.success, let output = result.output else {
+            reply(false)
+            return
+        }
+
+        // Format: " SleepDisabled        1"
+        let line = output.components(separatedBy: "\n").first { $0.contains("SleepDisabled") }
+        reply(line?.trimmingCharacters(in: .whitespaces).hasSuffix("1") ?? false)
+    }
+
+    func getVersion(withReply reply: @escaping (Int) -> Void) {
+        reply(HelperConstants.helperVersion)
     }
 }

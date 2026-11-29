@@ -95,7 +95,7 @@ struct SettingsContentView: View {
 
                 ThresholdRow(
                     label: "Critical battery",
-                    description: "Force sleep regardless of charging",
+                    description: "Allow sleep even when charging",
                     value: $appState.criticalThreshold,
                     range: 1...10
                 )

@@ -39,27 +39,15 @@ class PopoverPanel: NSPanel {
         let buttonFrame = button.convert(button.bounds, to: nil)
         let screenFrame = buttonWindow.convertToScreen(buttonFrame)
 
-        // Position below the button, centered
+        // Position below the button, centered, but kept on screen for icons near the edge
         let panelWidth = frame.width
-        let x = screenFrame.midX - panelWidth / 2
+        var x = screenFrame.midX - panelWidth / 2
+        if let visible = buttonWindow.screen?.visibleFrame {
+            x = min(max(x, visible.minX + 4), visible.maxX - panelWidth - 4)
+        }
         let y = screenFrame.minY - frame.height - 4
 
         setFrameOrigin(NSPoint(x: x, y: y))
         makeKeyAndOrderFront(nil)
-    }
-
-    func animateHeight(to newHeight: CGFloat, duration: TimeInterval) {
-        var newFrame = frame
-        let topY = newFrame.maxY  // Keep top edge fixed
-        newFrame.size.height = newHeight
-        newFrame.origin.y = topY - newHeight
-
-        // Use Core Animation directly for smoother animation
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = duration
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            context.allowsImplicitAnimation = true
-            self.animator().setFrame(newFrame, display: false)
-        }
     }
 }

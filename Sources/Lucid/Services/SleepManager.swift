@@ -17,10 +17,13 @@ class SleepManager: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var durationTimer: Timer?
     private var policyTimer: Timer?
-    private var wakeObserver: NSObjectProtocol?
+    private var workspaceObservers: [NSObjectProtocol] = []
 
     /// Whether the display is currently supposed to be asleep, as decided by `reconcileDisplaySleep()`.
     private var displayShouldSleep = false
+
+    /// "Prevent sleep at launch" is waiting for the helper connection to come up.
+    private var pendingLaunchActivation = false
 
     private init() {
         setupBindings()
@@ -32,7 +35,7 @@ class SleepManager: ObservableObject {
     deinit {
         policyTimer?.invalidate()
         durationTimer?.invalidate()
-        if let observer = wakeObserver {
+        for observer in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
     }
@@ -66,9 +69,29 @@ class SleepManager: ObservableObject {
             .store(in: &cancellables)
 
         helperClient.$isConnected
-            .sink { [weak self] value in self?.appState.isHelperConnected = value }
+            .sink { [weak self] connected in
+                guard let self else { return }
+                self.appState.isHelperConnected = connected
+                guard connected else { return }
+                if self.pendingLaunchActivation {
+                    self.pendingLaunchActivation = false
+                    if !self.appState.isActive {
+                        self.activateSleepPrevention()
+                    }
+                } else if self.appState.isActive {
+                    // The helper restores sleep whenever it loses its client or restarts,
+                    // so an activation the app still holds has to be sent again.
+                    self.reapplySleepPrevention()
+                }
+            }
             .store(in: &cancellables)
 
+        helperClient.$isHelperInstalled
+            .sink { [weak self] installed in
+                guard let self, !installed, self.appState.isActive else { return }
+                self.markInactive()
+            }
+            .store(in: &cancellables)
     }
 
     private func setupMonitorCallbacks() {
@@ -85,7 +108,8 @@ class SleepManager: ObservableObject {
     }
 
     private func setupWakeObserver() {
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers.append(center.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil,
             queue: .main
@@ -93,7 +117,17 @@ class SleepManager: ObservableObject {
             Task { @MainActor in
                 self?.handleSystemWake()
             }
-        }
+        })
+        // Input from a Bluetooth keyboard or mouse can light the screen up under a closed lid.
+        workspaceObservers.append(center.addObserver(
+            forName: NSWorkspace.screensDidWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleScreensWake()
+            }
+        })
     }
 
     /// The display is on again after a wake, so the previous decision no longer holds.
@@ -103,6 +137,11 @@ class SleepManager: ObservableObject {
         lidMonitor.update()
         powerMonitor.update()
         displayMonitor.update()
+        reconcileDisplaySleep()
+    }
+
+    private func handleScreensWake() {
+        displayShouldSleep = false
         reconcileDisplaySleep()
     }
 
@@ -128,6 +167,8 @@ class SleepManager: ObservableObject {
                 logger.info("Sleep prevention activated")
             } else {
                 logger.error("Failed to activate sleep prevention")
+                // The switch flips itself on click; make observers redraw from the unchanged state.
+                appState.objectWillChange.send()
             }
         }
     }
@@ -136,16 +177,36 @@ class SleepManager: ObservableObject {
         Task {
             let success = await helperClient.setSleepPrevention(enabled: false)
             if success {
-                appState.isActive = false
-                appState.activationEndTime = nil
-                durationTimer?.invalidate()
-                durationTimer = nil
-                reconcileDisplaySleep()
+                markInactive()
                 logger.info("Sleep prevention deactivated")
             } else {
                 logger.error("Failed to deactivate sleep prevention")
+                appState.objectWillChange.send()
             }
         }
+    }
+
+    private func reapplySleepPrevention() {
+        Task {
+            if await helperClient.setSleepPrevention(enabled: true) {
+                logger.info("Sleep prevention re-applied after helper reconnect")
+                // Turned off while the request was in flight
+                if !appState.isActive {
+                    _ = await helperClient.setSleepPrevention(enabled: false)
+                }
+            } else {
+                logger.error("Failed to re-apply sleep prevention, marking inactive")
+                markInactive()
+            }
+        }
+    }
+
+    private func markInactive() {
+        appState.isActive = false
+        appState.activationEndTime = nil
+        durationTimer?.invalidate()
+        durationTimer = nil
+        reconcileDisplaySleep()
     }
 
     func toggleSleepPrevention() {
@@ -184,6 +245,8 @@ class SleepManager: ObservableObject {
                 logger.info("Display put to sleep (lid closed, no external display)")
             } else {
                 logger.error("Failed to put display to sleep")
+                // Let the next state change try again
+                displayShouldSleep = false
             }
         }
     }
@@ -223,7 +286,7 @@ class SleepManager: ObservableObject {
         let isCharging = appState.isCharging
         let isOnAC = appState.isOnACPower
 
-        // Priority 1: Critical threshold - force sleep regardless of charging
+        // Priority 1: Critical threshold - allow sleep even when charging
         if battery <= critical {
             logger.warning("Battery critical (\(battery)%), deactivating sleep prevention")
             deactivateSleepPrevention()
@@ -258,35 +321,19 @@ class SleepManager: ObservableObject {
 
     // MARK: - Lifecycle
 
+    /// The app always starts inactive: the helper keeps prevention only for connected clients,
+    /// so a flag set before launch belongs to someone else (another user's Lucid, manual pmset).
     func applicationDidFinishLaunching() {
-        // Sync UI with actual system state, then apply launch settings
-        Task {
-            let isPreventingSleep = await helperClient.getSleepPreventionStatus()
-            await MainActor.run {
-                if appState.activateAtLaunch {
-                    // User wants to activate at launch
-                    if !isPreventingSleep {
-                        activateSleepPrevention()
-                    } else {
-                        appState.isActive = true
-                    }
-                } else {
-                    // Sync with actual state
-                    appState.isActive = isPreventingSleep
-
-                    // Clear stale end time if not preventing sleep
-                    if !isPreventingSleep {
-                        appState.activationEndTime = nil
-                    }
-                }
-
-                reconcileDisplaySleep()
-            }
+        guard appState.activateAtLaunch else { return }
+        if helperClient.isConnected {
+            activateSleepPrevention()
+        } else {
+            // Activate once the connection is up; it is still being established at launch.
+            pendingLaunchActivation = true
         }
     }
 
     func applicationWillTerminate() {
-        // Restore sleep on quit (sync to ensure completion before exit)
         helperClient.setSleepPreventionSync(enabled: false)
     }
 }

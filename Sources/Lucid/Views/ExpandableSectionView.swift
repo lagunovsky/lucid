@@ -8,7 +8,6 @@ class ExpandableSectionView: NSView {
     private let title: String
     private let icon: String
     private let contentView: NSView
-    private let animationDuration: TimeInterval
 
     weak var delegate: ExpandableSectionDelegate?
 
@@ -16,9 +15,9 @@ class ExpandableSectionView: NSView {
     private var contentHeightConstraint: NSLayoutConstraint!
     private var chevronImageView: NSImageView!
     private var chevronTrailingConstraint: NSLayoutConstraint!
-    private var contentContainer: NSView!
+    private var contentContainer: ColorView!
     private var headerContainer: NSView!
-    private var headerBackground: NSView!
+    private var headerBackground: ColorView!
     private var trackingArea: NSTrackingArea?
 
     var expandedHeight: CGFloat = 0 {
@@ -35,11 +34,10 @@ class ExpandableSectionView: NSView {
         return isExpanded ? expandedHeight : 0
     }
 
-    init(title: String, icon: String, contentView: NSView, animationDuration: TimeInterval = 0.25) {
+    init(title: String, icon: String, contentView: NSView) {
         self.title = title
         self.icon = icon
         self.contentView = contentView
-        self.animationDuration = animationDuration
         super.init(frame: .zero)
         setupUI()
     }
@@ -56,8 +54,7 @@ class ExpandableSectionView: NSView {
         headerContainer.translatesAutoresizingMaskIntoConstraints = false
 
         // Header background for hover
-        headerBackground = NSView()
-        headerBackground.wantsLayer = true
+        headerBackground = ColorView()
         headerBackground.layer?.cornerRadius = 6
         headerBackground.translatesAutoresizingMaskIntoConstraints = false
         headerContainer.addSubview(headerBackground)
@@ -94,23 +91,17 @@ class ExpandableSectionView: NSView {
         headerContainer.addGestureRecognizer(clickGesture)
 
         // Content container with clipping
-        contentContainer = NSView()
+        contentContainer = ColorView(backgroundColor: .overlay(0.1))
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
-        contentContainer.wantsLayer = true
         contentContainer.layer?.masksToBounds = true
-        contentContainer.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.1).cgColor
 
         // Top border
-        let topBorder = NSView()
-        topBorder.wantsLayer = true
-        topBorder.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.15).cgColor
+        let topBorder = ColorView(backgroundColor: .overlay(0.15))
         topBorder.translatesAutoresizingMaskIntoConstraints = false
         contentContainer.addSubview(topBorder)
 
         // Bottom border
-        let bottomBorder = NSView()
-        bottomBorder.wantsLayer = true
-        bottomBorder.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.15).cgColor
+        let bottomBorder = ColorView(backgroundColor: .overlay(0.15))
         bottomBorder.translatesAutoresizingMaskIntoConstraints = false
         contentContainer.addSubview(bottomBorder)
 
@@ -207,11 +198,6 @@ class ExpandableSectionView: NSView {
         chevronTrailingConstraint.constant = trailingOffset
     }
 
-    func animateExpansion(expanding: Bool) {
-        // Use animator() to animate constraint change
-        contentHeightConstraint.animator().constant = expanding ? expandedHeight : 0
-    }
-
     private weak var pendingChevron: NSImageView?
 
     func rotateChevron(expanded: Bool) {
@@ -253,14 +239,6 @@ class ExpandableSectionView: NSView {
         }
     }
 
-    func measureContentHeight() {
-        contentView.layoutSubtreeIfNeeded()
-        let size = contentView.fittingSize
-        if size.height > 0 {
-            expandedHeight = size.height
-        }
-    }
-
     // MARK: - Hover
 
     override func updateTrackingAreas() {
@@ -284,16 +262,18 @@ class ExpandableSectionView: NSView {
         let location = convert(event.locationInWindow, from: nil)
         guard headerContainer.frame.contains(location) else { return }
 
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            headerBackground.animator().layer?.backgroundColor = NSColor.white.withAlphaComponent(0.1).cgColor
-        }
+        setHeaderHighlighted(true)
     }
 
     override func mouseExited(with event: NSEvent) {
+        setHeaderHighlighted(false)
+    }
+
+    private func setHeaderHighlighted(_ highlighted: Bool) {
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.15
-            headerBackground.animator().layer?.backgroundColor = NSColor.clear.cgColor
+            context.allowsImplicitAnimation = true
+            headerBackground.backgroundColor = highlighted ? .overlay(0.1) : .clear
         }
     }
 }

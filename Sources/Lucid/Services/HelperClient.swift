@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import os.log
 import Shared
@@ -9,8 +10,19 @@ class HelperClient: ObservableObject {
 
     @Published private(set) var isConnected: Bool = false
     @Published private(set) var isHelperInstalled: Bool = false
+    /// The installed helper was built from a different version than the one bundled with the app.
+    @Published private(set) var isHelperOutdated: Bool = false
 
-    private let xpcTimeout: TimeInterval = 3.0
+    /// The helper is missing or outdated, so the UI should offer to (re)install it.
+    var needsInstall: Bool { !isHelperInstalled || isHelperOutdated }
+
+    /// Longer than the helper's own pmset timeout, so a slow pmset isn't reported as a failure
+    /// while the helper still applies it.
+    private let xpcTimeout: TimeInterval = 6.0
+    private let minReconnectDelay: TimeInterval = 2
+    private let maxReconnectDelay: TimeInterval = 60
+    private var reconnectDelay: TimeInterval = 2
+    private var reconnectTask: Task<Void, Never>?
     private var connection: NSXPCConnection?
 
     private init() {
@@ -24,36 +36,17 @@ class HelperClient: ObservableObject {
         isHelperInstalled = FileManager.default.fileExists(atPath: HelperConstants.helperPath)
     }
 
+    // MARK: - Install / Uninstall
+
     func installHelper() {
-        // Resources are in Contents/Resources/ inside app bundle
-        let bundlePath = Bundle.main.bundlePath
-        let scriptPath = "\(bundlePath)/Contents/Resources/install-helper.sh"
-        runInstallScript(at: scriptPath)
-    }
-
-    private func escapeForAppleScript(_ string: String) -> String {
-        string
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-    }
-
-    private func runInstallScript(at path: String) {
-        let escapedPath = escapeForAppleScript(path)
-        let script = "do shell script \"\(escapedPath)\" with administrator privileges"
-
-        var error: NSDictionary?
-        guard let appleScript = NSAppleScript(source: script) else {
-            logger.error("Failed to create AppleScript for helper installation")
+        // Launched straight from Downloads, macOS runs the app from a temporary read-only copy.
+        // The helper would record that path, which disappears after a reboot.
+        if Bundle.main.bundlePath.contains("/AppTranslocation/") {
+            showError("Move Lucid to Applications first",
+                      "Lucid is running from a temporary location. Move it to the Applications folder, open it again and then install the helper.")
             return
         }
-
-        appleScript.executeAndReturnError(&error)
-        if let error = error {
-            let errorMessage = error[NSAppleScript.errorMessage] as? String ?? "Unknown error"
-            logger.error("Helper installation failed: \(errorMessage)")
-            return
-        }
-
+        guard runPrivileged(script: "install-helper.sh", failureTitle: "Couldn't install the helper") else { return }
         checkHelperInstalled()
         if isHelperInstalled {
             Task { await connect() }
@@ -61,65 +54,126 @@ class HelperClient: ObservableObject {
     }
 
     func uninstallHelper() {
-        // Re-enable sleep, then bootout and remove helper
-        let serviceName = HelperConstants.serviceName
-        let helperPath = HelperConstants.helperPath
-        let plistPath = HelperConstants.plistPath
-        let cmd = "pmset -a disablesleep 0; launchctl bootout system/\(serviceName) 2>/dev/null; rm -f '\(helperPath)' '\(plistPath)'"
-        let script = "do shell script \"\(escapeForAppleScript(cmd))\" with administrator privileges"
+        guard runPrivileged(script: "uninstall-helper.sh", failureTitle: "Couldn't uninstall the helper") else { return }
+        disconnect()
+        isHelperOutdated = false
+        checkHelperInstalled()
+    }
+
+    /// Runs a script from the app bundle as root, behind the standard admin password prompt.
+    private func runPrivileged(script name: String, failureTitle: String) -> Bool {
+        guard let path = Bundle.main.path(forResource: name, ofType: nil) else {
+            logger.error("\(name, privacy: .public) not found in app bundle")
+            showError(failureTitle, "\(name) is missing from the app bundle.")
+            return false
+        }
+
+        // `quoted form of` shell-quotes the path, which may contain spaces ("Lucid 2.app").
+        let escapedPath = path
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        let source = "do shell script (quoted form of \"\(escapedPath)\") with administrator privileges"
 
         var error: NSDictionary?
-        guard let appleScript = NSAppleScript(source: script) else {
-            logger.error("Failed to create AppleScript for helper uninstallation")
-            return
-        }
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        guard let error else { return true }
 
-        appleScript.executeAndReturnError(&error)
-        if let error = error {
-            let errorMessage = error[NSAppleScript.errorMessage] as? String ?? "Unknown error"
-            logger.error("Helper uninstallation failed: \(errorMessage)")
-            return
+        let userCancelled = (error[NSAppleScript.errorNumber] as? Int) == -128
+        if !userCancelled {
+            let message = error[NSAppleScript.errorMessage] as? String ?? "Unknown error"
+            logger.error("\(name, privacy: .public) failed: \(message, privacy: .public)")
+            showError(failureTitle, message)
         }
-
-        connection?.invalidate()
-        connection = nil
-        isConnected = false
-        checkHelperInstalled()
-        // Update app state
-        AppState.shared.isActive = false
-        AppState.shared.activationEndTime = nil
+        return false
     }
+
+    private func showError(_ title: String, _ message: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = message
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
+    // MARK: - Connection
 
     private func connect() async {
-        connection = NSXPCConnection(machServiceName: HelperConstants.serviceName, options: .privileged)
-        connection?.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        tearDownConnection()
 
-        connection?.invalidationHandler = { [weak self] in
+        let newConnection = NSXPCConnection(machServiceName: HelperConstants.serviceName, options: .privileged)
+        newConnection.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
+
+        // Handlers run on an XPC queue and may arrive after the connection was replaced.
+        let handleLoss: () -> Void = { [weak self, weak newConnection] in
             Task { @MainActor in
-                self?.isConnected = false
-                self?.checkHelperInstalled()
-                guard self?.isHelperInstalled == true else { return }
-                try? await Task.sleep(for: .seconds(2))
-                await self?.connect()
+                guard let self, let newConnection, self.connection === newConnection else { return }
+                self.connectionLost()
             }
         }
+        newConnection.invalidationHandler = handleLoss
+        newConnection.interruptionHandler = handleLoss
+        connection = newConnection
+        newConnection.resume()
 
-        connection?.interruptionHandler = { [weak self] in
-            Task { @MainActor in
-                self?.isConnected = false
-                self?.checkHelperInstalled()
-                guard self?.isHelperInstalled == true else { return }
-                try? await Task.sleep(for: .seconds(2))
-                await self?.connect()
-            }
+        let reachable = await verifyConnection()
+        // Replaced or torn down (e.g. uninstalled) while waiting for the reply
+        guard connection === newConnection else { return }
+        guard reachable else {
+            connectionLost()
+            return
         }
 
-        connection?.resume()
+        let version = await fetchVersion()
+        guard connection === newConnection else { return }
+        isHelperOutdated = version != HelperConstants.helperVersion
+        if isHelperOutdated {
+            logger.warning("Helper version \(version ?? 0) differs from bundled \(HelperConstants.helperVersion)")
+        }
 
-        // Verify connection with a test call
-        let connected = await verifyConnection()
-        isConnected = connected
+        reconnectDelay = minReconnectDelay
+        isConnected = true
     }
+
+    private func connectionLost() {
+        tearDownConnection()
+        checkHelperInstalled()
+        guard isHelperInstalled else { return }
+        scheduleReconnect()
+    }
+
+    /// Exponential backoff, so a helper that keeps failing doesn't cause a reconnect every two seconds.
+    private func scheduleReconnect() {
+        guard reconnectTask == nil else { return }
+        let delay = reconnectDelay
+        reconnectDelay = min(reconnectDelay * 2, maxReconnectDelay)
+        reconnectTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.reconnectTask = nil
+            await self.connect()
+        }
+    }
+
+    private func disconnect() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        tearDownConnection()
+    }
+
+    private func tearDownConnection() {
+        if let connection {
+            connection.invalidationHandler = nil
+            connection.interruptionHandler = nil
+            connection.invalidate()
+        }
+        connection = nil
+        isConnected = false
+    }
+
+    // MARK: - Calls
 
     private func withTimeout<T>(
         seconds: TimeInterval,
@@ -176,6 +230,15 @@ class HelperClient: ObservableObject {
         }
     }
 
+    /// nil if the helper doesn't answer, which also covers helpers that predate `getVersion`.
+    private func fetchVersion() async -> Int? {
+        await withProxy(defaultValue: Int?.none) { proxy, resume in
+            proxy.getVersion { version in
+                resume(version)
+            }
+        }
+    }
+
     func setSleepPrevention(enabled: Bool) async -> Bool {
         await withProxy(defaultValue: false) { proxy, resume in
             proxy.setSleepPrevention(enabled: enabled) { success, _ in
@@ -192,17 +255,11 @@ class HelperClient: ObservableObject {
         }
     }
 
-    func getSleepPreventionStatus() async -> Bool {
-        await withProxy(defaultValue: false) { proxy, resume in
-            proxy.getSleepPreventionStatus { isEnabled in
-                resume(isEnabled)
-            }
-        }
-    }
-
-    /// Fire-and-forget version for use in applicationWillTerminate
+    /// Blocks until the helper replies, so the call completes before the process exits.
+    /// Used from applicationWillTerminate; the helper also restores sleep on its own
+    /// once the connection drops, so this is the fast path, not the only one.
     func setSleepPreventionSync(enabled: Bool) {
-        guard let proxy = connection?.remoteObjectProxy as? HelperProtocol else {
+        guard let proxy = connection?.synchronousRemoteObjectProxyWithErrorHandler({ _ in }) as? HelperProtocol else {
             return
         }
         proxy.setSleepPrevention(enabled: enabled) { _, _ in }

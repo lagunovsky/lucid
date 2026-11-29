@@ -6,7 +6,7 @@ class HoverRowView: NSView {
     private let iconColor: NSColor?
     private let action: () -> Void
     private var trackingArea: NSTrackingArea?
-    private var backgroundView: NSView!
+    private var backgroundView: ColorView!
 
     init(title: String, icon: String? = nil, iconColor: NSColor? = nil, action: @escaping () -> Void) {
         self.title = title
@@ -25,8 +25,7 @@ class HoverRowView: NSView {
         translatesAutoresizingMaskIntoConstraints = false
 
         // Background view with margins
-        backgroundView = NSView()
-        backgroundView.wantsLayer = true
+        backgroundView = ColorView()
         backgroundView.layer?.cornerRadius = 6
         backgroundView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(backgroundView)
@@ -98,16 +97,18 @@ class HoverRowView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            backgroundView.animator().layer?.backgroundColor = NSColor.white.withAlphaComponent(0.1).cgColor
-        }
+        setHighlighted(true)
     }
 
     override func mouseExited(with event: NSEvent) {
+        setHighlighted(false)
+    }
+
+    private func setHighlighted(_ highlighted: Bool) {
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.15
-            backgroundView.animator().layer?.backgroundColor = NSColor.clear.cgColor
+            context.allowsImplicitAnimation = true
+            backgroundView.backgroundColor = highlighted ? .overlay(0.1) : .clear
         }
     }
 }

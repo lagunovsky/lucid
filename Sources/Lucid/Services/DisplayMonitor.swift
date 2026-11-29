@@ -18,7 +18,6 @@ class DisplayMonitor: ObservableObject {
     static let shared = DisplayMonitor()
 
     @Published private(set) var hasExternalDisplay: Bool = false
-    @Published private(set) var displayCount: Int = 1
 
     private var callbackContext: UnsafeMutableRawPointer?
 
@@ -47,11 +46,8 @@ class DisplayMonitor: ObservableObject {
 
         guard result == .success else {
             hasExternalDisplay = false
-            displayCount = 1
             return
         }
-
-        displayCount = Int(displayCountResult)
 
         // Check if any display is external (not built-in)
         var foundExternal = false

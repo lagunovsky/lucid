@@ -25,11 +25,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func ensureSingleInstance() -> Bool {
-        let dominated = NSRunningApplication.runningApplications(
+        let others = NSRunningApplication.runningApplications(
             withBundleIdentifier: Bundle.main.bundleIdentifier!
         ).filter { $0 != .current }
 
-        if let existing = dominated.first {
+        if let existing = others.first {
             existing.activate()
             return false
         }
@@ -59,6 +59,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
 
         HelperClient.shared.$isHelperInstalled
+            .merge(with: HelperClient.shared.$isHelperOutdated)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.updateStatusIcon()
@@ -84,7 +85,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func updateStatusIcon() {
         guard let button = statusItem.button else { return }
 
-        let helperInstalled = HelperClient.shared.isHelperInstalled
+        let needsHelper = HelperClient.shared.needsInstall
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
 
         if let infinityImage = NSImage(systemSymbolName: "infinity", accessibilityDescription: "Lucid")?
@@ -98,7 +99,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             button.image = infinityImage
             button.appearsDisabled = !appState.isActive
 
-            if !helperInstalled {
+            if needsHelper {
                 // Add red dot overlay
                 let iconSize = infinityImage.size
                 let dotSize: CGFloat = 5
@@ -129,7 +130,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         if event.type == .rightMouseUp {
             sleepManager.toggleSleepPrevention()
-            updateStatusIcon()
         } else {
             let showAdvanced = event.modifierFlags.contains(.option)
             togglePopover(showAdvanced: showAdvanced)

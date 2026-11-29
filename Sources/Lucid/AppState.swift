@@ -18,15 +18,7 @@ class AppState: ObservableObject {
 
     // MARK: - Sleep Prevention State
     @Published var isActive: Bool = false
-    @Published var activationEndTime: Date? {
-        didSet {
-            if let date = activationEndTime {
-                UserDefaults.standard.set(date, forKey: "activationEndTime")
-            } else {
-                UserDefaults.standard.removeObject(forKey: "activationEndTime")
-            }
-        }
-    }
+    @Published var activationEndTime: Date?
 
     // MARK: - System State
     @Published var batteryLevel: Int = 100
@@ -102,25 +94,8 @@ class AppState: ObservableObject {
         self.lowThreshold = savedLow > 0 ? savedLow : 20
 
         self.activateAtLaunch = defaults.bool(forKey: "activateAtLaunch")
-        self.activateOnPowerConnect = defaults.object(forKey: "activateOnPowerConnect") as? Bool ?? true
+        self.activateOnPowerConnect = defaults.bool(forKey: "activateOnPowerConnect")
         self.deactivateOnDisconnect = defaults.bool(forKey: "deactivateOnDisconnect")
-
-        // Restore activation end time if still in future
-        if let savedEndTime = defaults.object(forKey: "activationEndTime") as? Date {
-            if savedEndTime > Date() {
-                self.activationEndTime = savedEndTime
-            } else {
-                defaults.removeObject(forKey: "activationEndTime")
-            }
-        }
-    }
-
-    func toggle() {
-        isActive.toggle()
-    }
-
-    var statusText: String {
-        isActive ? "Preventing Sleep" : "Sleep Allowed"
     }
 
     var powerSourceText: String {
@@ -135,19 +110,12 @@ class AppState: ObservableObject {
         isLidClosed ? "Closed" : "Open"
     }
 
-    var activeUntilText: String? {
-        guard let endTime = activationEndTime else { return nil }
-        let formatter = DateFormatter()
-        formatter.timeStyle = .short
-        return "Active Until \(formatter.string(from: endTime))"
-    }
-
     var remainingTimeText: String? {
         guard let endTime = activationEndTime else { return nil }
         let remaining = endTime.timeIntervalSinceNow
         guard remaining > 0 else { return nil }
 
-        let minutes = Int(remaining / 60)
+        let minutes = Int((remaining / 60).rounded(.up))
         if minutes >= 60 {
             let hours = minutes / 60
             let mins = minutes % 60

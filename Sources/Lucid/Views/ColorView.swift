@@ -1,0 +1,42 @@
+import AppKit
+
+/// Layer-backed view whose colors follow the light/dark appearance.
+/// Layer colors are plain CGColors and don't update by themselves when the appearance changes.
+final class ColorView: NSView {
+    var backgroundColor: NSColor = .clear {
+        didSet { applyColors() }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    convenience init(backgroundColor: NSColor) {
+        self.init(frame: .zero)
+        self.backgroundColor = backgroundColor
+        applyColors()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
+    }
+
+    private func applyColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = backgroundColor.cgColor
+        }
+    }
+}
+
+extension NSColor {
+    /// Translucent overlay that reads as a tint in both appearances: white in dark mode, black in light.
+    static func overlay(_ alpha: CGFloat) -> NSColor {
+        labelColor.withAlphaComponent(alpha)
+    }
+}

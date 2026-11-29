@@ -101,8 +101,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         durationSection = ExpandableSectionView(
             title: "Duration",
             icon: "clock",
-            contentView: durationContent,
-            animationDuration: animationDuration
+            contentView: durationContent
         )
         durationSection.expandedHeight = durationContentHeight
         durationSection.delegate = self
@@ -114,8 +113,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         settingsSection = ExpandableSectionView(
             title: "Settings",
             icon: "gearshape",
-            contentView: settingsContent,
-            animationDuration: animationDuration
+            contentView: settingsContent
         )
         settingsSection.expandedHeight = settingsContentHeight
         settingsSection.delegate = self
@@ -133,19 +131,13 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
     }
 
     private func setupBindings() {
-        appState.$isActive
+        // objectWillChange fires before the change; receive(on:) defers the read until after it.
+        appState.objectWillChange
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateHeaderState() }
-            .store(in: &cancellables)
-
-        appState.$activationEndTime
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateHeaderState() }
-            .store(in: &cancellables)
-
-        appState.$batteryLevel
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateStatusRows() }
+            .sink { [weak self] _ in
+                self?.updateHeaderState()
+                self?.updateStatusRows()
+            }
             .store(in: &cancellables)
 
         // Timer to update remaining time every 30 seconds
@@ -156,6 +148,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
 
         // Update footer when helper install state changes
         helperClient.$isHelperInstalled
+            .merge(with: helperClient.$isHelperOutdated)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateFooter() }
             .store(in: &cancellables)
@@ -165,8 +158,8 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
 
     func calculateHeight() -> CGFloat {
         var footerRows = 2  // About + Quit
-        if !helperClient.isHelperInstalled {
-            footerRows += 1  // Install Helper
+        if helperClient.needsInstall {
+            footerRows += 1  // Install / Update Helper
         } else if showAdvancedOptions {
             footerRows += 1  // Uninstall Helper
         }
@@ -188,11 +181,8 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
             appState.settingsSectionExpanded = expanding
         }
 
-        // Calculate target height
-        let currentHeight = section.currentHeight
-        let targetSectionHeight = expanding ? section.expandedHeight : 0
-        let heightDelta = targetSectionHeight - currentHeight
-        let newPanelHeight = calculateHeight() + heightDelta
+        // The section has already flipped isExpanded, so this is the target height
+        let newPanelHeight = calculateHeight()
 
         // Single animation context for everything
         NSAnimationContext.runAnimationGroup { context in
@@ -399,7 +389,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
 
     private func createInstallHelperRow() -> HoverRowView {
         HoverRowView(
-            title: "Install Helper…",
+            title: helperClient.isHelperInstalled ? "Update Helper…" : "Install Helper…",
             icon: "exclamationmark.triangle.fill",
             iconColor: .systemYellow,
             action: { [weak self] in
@@ -422,7 +412,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         footerStack.addArrangedSubview(aboutRow)
         footerStack.addArrangedSubview(quitRow)
 
-        if !helperClient.isHelperInstalled {
+        if helperClient.needsInstall {
             let row = createInstallHelperRow()
             installRow = row
             footerStack.insertArrangedSubview(row, at: 0)
@@ -447,14 +437,14 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         }
 
         // Add appropriate row
-        if !helperClient.isHelperInstalled {
+        if helperClient.needsInstall {
             let row = createInstallHelperRow()
             installRow = row
             footerStack.insertArrangedSubview(row, at: 0)
         } else if showAdvancedOptions {
             let row = HoverRowView(title: "Uninstall Helper…", action: { [weak self] in
-                self?.helperClient.uninstallHelper()
                 self?.panel?.close()
+                self?.helperClient.uninstallHelper()
             })
             uninstallRow = row
             footerStack.insertArrangedSubview(row, at: 0)
@@ -482,9 +472,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
 
-        let line = NSView()
-        line.wantsLayer = true
-        line.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        let line = ColorView(backgroundColor: .separatorColor)
         line.translatesAutoresizingMaskIntoConstraints = false
 
         container.addSubview(line)

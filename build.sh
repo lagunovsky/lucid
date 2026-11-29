@@ -21,8 +21,8 @@ Usage: $0 [--debug] [--clean] [--install] [--run] [--skip-helper] [--sign-id=ID]
   --skip-helper   With --install, only replace the app, leave helper alone
   --run           Launch the app after build (or after install if --install)
   --sign-id=ID    Codesign identity (CN or SHA-1). Default: first
-                  "Apple Development" identity. Required for release builds —
-                  helper rejects XPC without a Team ID match.
+                  "Developer ID Application" identity. Required for release
+                  builds — helper rejects XPC without a Team ID match.
 EOF
 }
 
@@ -75,13 +75,13 @@ cp Resources/install-helper.sh "$RESOURCES_DIR/install-helper.sh"
 cp Resources/uninstall-helper.sh "$RESOURCES_DIR/uninstall-helper.sh"
 chmod +x "$RESOURCES_DIR/install-helper.sh" "$RESOURCES_DIR/uninstall-helper.sh"
 
-# Codesigning. Release builds NEED a real Team ID — the helper's verifyClient()
-# requires matching Team IDs on both sides, and adhoc/linker-signed binaries
-# don't carry one. Debug builds skip the check, so adhoc is fine there.
+# Codesigning. Release builds NEED a real Team ID — the helper only accepts clients
+# signed by its own team, and adhoc/linker-signed binaries don't carry one.
+# Debug builds skip the check, so adhoc is fine there.
 if ! $DEBUG; then
     if [[ -z "$SIGN_ID" ]]; then
         SIGN_ID=$(security find-identity -v -p codesigning 2>/dev/null \
-            | grep "Apple Development" \
+            | grep "Developer ID Application" \
             | head -1 \
             | sed 's/.*"\(.*\)".*/\1/')
     fi
@@ -91,7 +91,7 @@ if ! $DEBUG; then
 Error: no signing identity found for release build.
 The privileged helper rejects XPC from clients without a matching Team ID.
 Options:
-  - Install an Apple Development cert in Keychain, or pass --sign-id=ID
+  - Install a Developer ID Application cert in Keychain, or pass --sign-id=ID
   - Or build with --debug (skips the Team ID check)
 EOF
         exit 1
