@@ -38,7 +38,10 @@ jobs:
             security import "$RUNNER_TEMP/$ca.cer" -k "$KEYCHAIN" || true
           done
 
-          security find-identity -v -p codesigning "$KEYCHAIN"
+          if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "Developer ID Application"; then
+            echo "::error::No Developer ID signing identity. DEVELOPER_ID_P12_BASE64 must hold the certificate together with its private key."
+            exit 1
+          fi
 
       - name: Write notarization key
         env:
