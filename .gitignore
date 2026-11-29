@@ -16,3 +16,7 @@ CLAUDE.md
 
 # Release archives
 dist/
+
+# Signing material
+*.p12
+*.p8
