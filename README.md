@@ -1,64 +1,57 @@
-# Lucid
+<p align="center">
+  <img src="Sources/Lucid/Resources/AppIcon-master.png" width="128" height="128" alt="Lucid icon">
+</p>
 
-macOS menu bar app to prevent system sleep.
+<h1 align="center">Lucid</h1>
 
-## Why Lucid?
+<p align="center">Keep your Mac awake — even with the lid closed.</p>
 
-Sandboxed apps cannot execute `pmset` - the only reliable way to prevent sleep with the lid closed. Lucid uses a privileged helper tool to bypass this limitation, allowing your Mac to stay awake with the lid closed and display off.
+<p align="center">
+  <a href="https://github.com/lagunovsky/lucid/releases/latest"><img src="https://img.shields.io/github/v/release/lagunovsky/lucid" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-blue" alt="macOS 13+">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/lagunovsky/lucid" alt="MIT license"></a>
+</p>
+
+Lucid is a tiny menu bar app that stops your Mac from sleeping. Close the lid and your download, build or SSH session keeps running — no external display or charger required.
+
+Most keep-awake apps rely on power assertions, the same mechanism `caffeinate` uses. macOS honors them only while the lid is open: close it without an external display and the Mac sleeps anyway. Lucid flips the system-wide switch instead, and turns the built-in screen off so a closed laptop doesn't run hot.
 
 ## Features
 
-- Prevent system sleep while keeping display management working
-- Automatically turn off display when lid is closed (if no external monitor)
-- Timer-based activation (15 min to 12 hours, or indefinite)
-- Battery protection: auto-disable at low/critical battery levels
-- Launch at login
-- Activate automatically when power is connected
-
-## Requirements
-
-- macOS 13.0+
-- Privileged Helper Tool (installed via app)
-
-## Build
-
-```bash
-# Release build
-./build.sh
-
-# Debug build (skips code signature verification)
-./build.sh --debug
-```
+- **Closed-lid mode** — stays awake with the lid shut, on battery or plugged in
+- **Screen off when closed** — the built-in display goes dark as soon as you close the lid
+- **Timers** — 15 minutes to 12 hours, or until you turn it off
+- **Battery guard** — lets the Mac sleep at low battery, and at critical battery even while charging
+- **Fail-safe** — if Lucid quits or crashes, normal sleep comes back on its own
+- **Power-aware** — start when the charger is connected, stop when it's disconnected, launch at login
 
 ## Install
 
-1. Build the app
-2. Copy `Lucid.app` to `/Applications`
-3. Launch the app
-4. Click "Install Helper" and enter admin password
+1. Download Lucid from the [latest release](https://github.com/lagunovsky/lucid/releases/latest) and move it to Applications.
+2. Open it — the ∞ icon appears in the menu bar.
+3. Click the icon, choose **Install Helper…** and enter your admin password. This is needed only once.
+
+Requires macOS 13 Ventura or later.
 
 ## Usage
 
-- **Left click** on menu bar icon: Open settings panel
-- **Right click**: Toggle sleep prevention
-- **Ctrl+click**: Open panel with advanced options
+| Action | Result |
+|---|---|
+| Click | Open the panel: status, duration, settings |
+| Right-click | Turn sleep prevention on or off |
+| Option-click | Panel with helper status and **Uninstall Helper…** |
+
+A red dot on the icon means the helper isn't installed or needs an update.
 
 ## Uninstall
 
-1. Ctrl+click on menu bar icon
-2. Click "Uninstall Helper"
-3. Delete `Lucid.app`
+Option-click the menu bar icon, choose **Uninstall Helper…**, then move Lucid to the Trash. If you delete the app first, the helper removes itself on the next restart.
 
-## How it works
+## Learn more
 
-Lucid uses a privileged helper tool to run `pmset -a disablesleep 1/0`. The helper communicates with the main app via XPC.
+- [How it works](docs/how-it-works.md) — the helper, the fail-safe, battery rules, security
+- [Development](docs/development.md) — building from source and working on the helper
 
-When the lid is closed and no external display is connected, Lucid runs `pmset displaysleepnow` to turn off the built-in display while keeping the system awake.
+## License
 
-## Security
-
-The privileged helper only executes hardcoded `pmset` commands — no arbitrary code execution is possible.
-
-In release builds, the helper verifies that connecting clients are signed with the same Team ID. Debug builds (`./build.sh --debug`) skip this verification for local development.
-
-For production use, sign the app with your Apple Developer certificate.
+[MIT](LICENSE)
