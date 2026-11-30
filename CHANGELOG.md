@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.0.1 — 2026-11-30
+
+- Fixed: the screen could stay dark after opening the lid if the charger had been plugged in a moment earlier
+- Lucid and its helper now keep state changes in the system log, so `log show` can explain what happened after the fact
+
+## 1.0.0 — 2026-11-29
+
+First public release.
+
+- Keeps the Mac awake with the lid closed, on battery or plugged in
+- Turns the built-in screen off while the lid is closed
+- Timers from 15 minutes to 12 hours
+- Lets the Mac sleep at low battery, and at critical battery even while charging
+- Restores normal sleep if Lucid quits or crashes
+- Starts on charger connect, stops on disconnect, launches at login
+- Signed and notarized disk image

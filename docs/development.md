@@ -52,7 +52,7 @@ Test the helper from `/Applications/Lucid.app` (`--install`): the registration b
 
 ## Releasing
 
-Pushing a tag `vX.Y.Z` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml): it builds a universal binary, signs it with Developer ID, notarizes and staples it, and publishes `Lucid-X.Y.Z.dmg` as a GitHub release with generated notes. The build number is the commit count.
+Pushing a tag `vX.Y.Z` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml): it builds a universal binary, signs it with Developer ID, notarizes and staples it, and publishes `Lucid-X.Y.Z.dmg` as a GitHub release, with the `## X.Y.Z` section of [`CHANGELOG.md`](../CHANGELOG.md) as release notes, so add that section before tagging. The build number is the commit count.
 
 ```bash
 git tag v1.0.0

@@ -60,9 +60,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          # The section of CHANGELOG.md for this version, without its heading
+          awk -v v="$VERSION" '/^## / { found = index($0, "## " v " ") == 1; next } found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" "dist/Lucid-$VERSION.dmg" \
             --title "Lucid $VERSION" \
-            --generate-notes \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             --verify-tag
 
       - name: Clean up
