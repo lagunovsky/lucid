@@ -78,7 +78,7 @@ SleepController.shared.restoreSleep()
 signal(SIGTERM, SIG_IGN)
 let terminationSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 terminationSource.setEventHandler {
-    logger.info("SIGTERM received, restoring sleep")
+    logger.notice("SIGTERM received, restoring sleep")
     SleepController.shared.restoreSleep()
     exit(0)
 }

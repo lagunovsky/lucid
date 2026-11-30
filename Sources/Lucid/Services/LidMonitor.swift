@@ -61,7 +61,7 @@ class LidMonitor: ObservableObject {
         guard isLidClosed != closed else { return }
 
         isLidClosed = closed
-        logger.info("Lid \(closed ? "closed" : "opened", privacy: .public)")
+        logger.notice("Lid \(closed ? "closed" : "opened", privacy: .public)")
     }
 
     // MARK: - Private

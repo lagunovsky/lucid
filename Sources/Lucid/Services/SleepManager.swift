@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Combine
+import IOKit.pwr_mgt
 import os.log
 
 @MainActor
@@ -24,6 +25,11 @@ class SleepManager: ObservableObject {
 
     /// "Prevent sleep at launch" is waiting for the helper connection to come up.
     private var pendingLaunchActivation = false
+
+    private var lidOpenedAt: Date?
+
+    /// Reused for every wake, as IOPMAssertionDeclareUserActivity allows.
+    private var userActivityAssertion: IOPMAssertionID = 0
 
     private init() {
         setupBindings()
@@ -62,8 +68,12 @@ class SleepManager: ObservableObject {
 
         lidMonitor.$isLidClosed
             .sink { [weak self] value in
-                self?.appState.isLidClosed = value
-                self?.reconcileDisplaySleep()
+                guard let self else { return }
+                if self.appState.isLidClosed && !value {
+                    self.lidOpenedAt = Date()
+                }
+                self.appState.isLidClosed = value
+                self.reconcileDisplaySleep()
             }
             .store(in: &cancellables)
 
@@ -128,6 +138,15 @@ class SleepManager: ObservableObject {
                 self?.handleScreensWake()
             }
         })
+        workspaceObservers.append(center.addObserver(
+            forName: NSWorkspace.screensDidSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleScreensSleep()
+            }
+        })
     }
 
     /// The display is on again after a wake, so the previous decision no longer holds.
@@ -143,6 +162,28 @@ class SleepManager: ObservableObject {
     private func handleScreensWake() {
         displayShouldSleep = false
         reconcileDisplaySleep()
+    }
+
+    /// Plugging in the charger wakes the screen under a closed lid for the chime, and powerd turns
+    /// it off once that wake ends, even if the lid has been opened in the meantime.
+    private func handleScreensSleep() {
+        guard appState.isActive, !appState.isLidClosed,
+              let openedAt = lidOpenedAt, Date().timeIntervalSince(openedAt) < 5 else { return }
+        lidOpenedAt = nil
+        wakeDisplay()
+    }
+
+    private func wakeDisplay() {
+        let result = IOPMAssertionDeclareUserActivity(
+            "Lucid: lid opened" as CFString,
+            kIOPMUserActiveLocal,
+            &userActivityAssertion
+        )
+        if result == kIOReturnSuccess {
+            logger.notice("Display went to sleep right after the lid opened, woke it")
+        } else {
+            logger.error("Failed to wake display: \(result)")
+        }
     }
 
     private func startPolicyTimer() {
@@ -163,7 +204,7 @@ class SleepManager: ObservableObject {
                 appState.isActive = true
                 setDurationTimer()
                 reconcileDisplaySleep()
-                logger.info("Sleep prevention activated")
+                logger.notice("Sleep prevention activated")
             } else {
                 logger.error("Failed to activate sleep prevention")
                 // The switch flips itself on click; make observers redraw from the unchanged state.
@@ -177,7 +218,7 @@ class SleepManager: ObservableObject {
             let success = await helperClient.setSleepPrevention(enabled: false)
             if success {
                 markInactive()
-                logger.info("Sleep prevention deactivated")
+                logger.notice("Sleep prevention deactivated")
             } else {
                 logger.error("Failed to deactivate sleep prevention")
                 appState.objectWillChange.send()
@@ -188,7 +229,7 @@ class SleepManager: ObservableObject {
     private func reapplySleepPrevention() {
         Task {
             if await helperClient.setSleepPrevention(enabled: true) {
-                logger.info("Sleep prevention re-applied after helper reconnect")
+                logger.notice("Sleep prevention re-applied after helper reconnect")
                 // Turned off while the request was in flight
                 if !appState.isActive {
                     _ = await helperClient.setSleepPrevention(enabled: false)
@@ -241,7 +282,7 @@ class SleepManager: ObservableObject {
         Task {
             let success = await helperClient.sleepDisplayNow()
             if success {
-                logger.info("Display put to sleep (lid closed, no external display)")
+                logger.notice("Display put to sleep (lid closed, no external display)")
             } else {
                 logger.error("Failed to put display to sleep")
                 // Let the next state change try again

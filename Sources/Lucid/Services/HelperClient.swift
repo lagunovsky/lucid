@@ -61,7 +61,7 @@ class HelperClient: ObservableObject {
         }
 
         guard newState != helperState else { return }
-        logger.info("Helper state: \(String(describing: newState), privacy: .public)")
+        logger.notice("Helper state: \(String(describing: newState), privacy: .public)")
         helperState = newState
 
         if newState == .ready {
@@ -192,7 +192,7 @@ class HelperClient: ObservableObject {
             // After an app update the previous helper process is still running. Once it quits,
             // launchd starts the binary from the updated bundle on the next request.
             didRestartOutdatedHelper = true
-            logger.info("Helper version \(version ?? 0) differs from bundled \(HelperConstants.helperVersion), restarting it")
+            logger.notice("Helper version \(version ?? 0) differs from bundled \(HelperConstants.helperVersion), restarting it")
             await requestQuit()
             guard connection === newConnection else { return }
             connectionLost()

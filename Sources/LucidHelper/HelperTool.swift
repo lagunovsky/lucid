@@ -79,7 +79,7 @@ final class SleepController {
         lock.lock()
         defer { lock.unlock() }
         guard let wanted = clients.removeValue(forKey: id), wanted else { return }
-        logger.info("Client that prevented sleep disconnected")
+        logger.notice("Client that prevented sleep disconnected")
         _ = apply()
     }
 
@@ -100,6 +100,7 @@ final class SleepController {
 
     private func apply() -> Pmset.Result {
         let disabled = clients.values.contains(true)
+        logger.notice("disablesleep \(disabled ? 1 : 0)")
         return Pmset.run(["-a", "disablesleep", disabled ? "1" : "0"])
     }
 }
@@ -141,7 +142,7 @@ final class HelperTool: NSObject, HelperProtocol {
     }
 
     func quit(withReply reply: @escaping () -> Void) {
-        logger.info("Quit requested")
+        logger.notice("Quit requested")
         reply()
         // Give the reply time to go out before the process disappears
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
