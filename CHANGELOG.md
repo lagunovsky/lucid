@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.2 — 2026-12-05
 
 - Fixed: the Mac could still sleep with the lid closed if another app (such as a cleanup tool with a keep-awake feature) reset the system sleep setting while Lucid was on. Lucid now notices and sets it again
 
