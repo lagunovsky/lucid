@@ -1,4 +1,5 @@
 import Foundation
+import notify
 import os.log
 import Shared
 
@@ -50,6 +51,15 @@ enum Pmset {
         }
         return Result(success: success, output: output, error: error?.isEmpty == false ? error : nil)
     }
+
+    /// The current `disablesleep` value, or nil if pmset could not be read.
+    static func isSleepDisabled() -> Bool? {
+        let result = run(["-g"])
+        guard result.success, let output = result.output else { return nil }
+        // Format: " SleepDisabled        1"
+        let line = output.components(separatedBy: "\n").first { $0.contains("SleepDisabled") }
+        return line?.trimmingCharacters(in: .whitespaces).hasSuffix("1") ?? false
+    }
 }
 
 // MARK: - Sleep Controller
@@ -65,6 +75,28 @@ final class SleepController {
     private let lock = NSLock()
     /// Connected clients and whether each one wants sleep prevented.
     private var clients: [UUID: Bool] = [:]
+    private var prefsChangeToken = NOTIFY_TOKEN_INVALID
+
+    /// Other tools write `disablesleep` too (keep-awake features of cleanup apps, a manual
+    /// `pmset`). powerd posts this after any power settings change, so a reset while a client
+    /// still wants prevention is undone before the lid closes.
+    func watchForExternalChanges() {
+        notify_register_dispatch(
+            "com.apple.system.powermanagement.prefschange",
+            &prefsChangeToken,
+            DispatchQueue.global()
+        ) { [weak self] _ in
+            self?.reapplyIfReset()
+        }
+    }
+
+    private func reapplyIfReset() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard clients.values.contains(true), Pmset.isSleepDisabled() == false else { return }
+        logger.notice("disablesleep was reset by another process, setting it again")
+        _ = apply()
+    }
 
     func register() -> UUID {
         lock.lock()
@@ -126,15 +158,7 @@ final class HelperTool: NSObject, HelperProtocol {
     }
 
     func getSleepPreventionStatus(withReply reply: @escaping (Bool) -> Void) {
-        let result = Pmset.run(["-g"])
-        guard result.success, let output = result.output else {
-            reply(false)
-            return
-        }
-
-        // Format: " SleepDisabled        1"
-        let line = output.components(separatedBy: "\n").first { $0.contains("SleepDisabled") }
-        reply(line?.trimmingCharacters(in: .whitespaces).hasSuffix("1") ?? false)
+        reply(Pmset.isSleepDisabled() ?? false)
     }
 
     func getVersion(withReply reply: @escaping (Int) -> Void) {

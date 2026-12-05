@@ -72,6 +72,7 @@ final class HelperDelegate: NSObject, NSXPCListenerDelegate {
 // MARK: - Startup
 
 SleepController.shared.restoreSleep()
+SleepController.shared.watchForExternalChanges()
 
 // launchd stops the helper with SIGTERM: the user turned it off in System Settings, the app
 // unregistered it, or the Mac is shutting down. Don't leave the flag behind in any of these.

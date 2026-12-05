@@ -8,5 +8,5 @@ public enum HelperConstants {
 
     /// Bump whenever the helper's behavior or XPC protocol changes. On mismatch the app asks
     /// the running helper to quit, and launchd starts the binary bundled with the app instead.
-    public static let helperVersion = 5
+    public static let helperVersion = 6
 }
