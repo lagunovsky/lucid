@@ -89,7 +89,7 @@ ENCLOSURE_SIGNATURE="$("${SIGN_UPDATE[@]}" "$DMG")"  # sparkle:edSignature="…"
 printf '%s\n' "$NOTES" > "$DIST_DIR/notes.md"
 # The changelog is a plain list; Sparkle shows the notes as HTML
 NOTES_HTML="$(printf '%s\n' "$NOTES" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' \
-    | sed -E -e 's/`([^`]*)`/<code>\1<\/code>/g' -e 's/^- (.*)/<li>\1<\/li>/' -e '/^[[:space:]]*$/d' \
+    | sed -E -e 's/`([^`]*)`/<code>\1<\/code>/g' -e 's/\*\*([^*]*)\*\*/<b>\1<\/b>/g' -e 's/^- (.*)/<li>\1<\/li>/' -e '/^[[:space:]]*$/d' \
     -e '/^<li>/!s/.*/<p>&<\/p>/')"
 
 cat > "$DIST_DIR/appcast.xml" <<EOF
