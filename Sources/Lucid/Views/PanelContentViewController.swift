@@ -154,7 +154,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
     // MARK: - Height Calculation
 
     func calculateHeight() -> CGFloat {
-        var footerRows = 2  // About + Quit
+        var footerRows = 3  // Check for Updates + About + Quit
         if helperClient.needsInstall {
             footerRows += 1  // Install / Allow Helper
         } else if showAdvancedOptions {
@@ -388,9 +388,14 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
         footerStack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 2, right: 0)
         footerStack.translatesAutoresizingMaskIntoConstraints = false
 
+        let updatesRow = HoverRowView(title: "Check for Updates…", action: { [weak self] in
+            self?.panel?.close()
+            Updater.shared.checkForUpdates()
+        })
         let aboutRow = HoverRowView(title: "About", action: { [weak self] in self?.showAbout() })
         let quitRow = HoverRowView(title: "Quit", action: { NSApplication.shared.terminate(nil) })
 
+        footerStack.addArrangedSubview(updatesRow)
         footerStack.addArrangedSubview(aboutRow)
         footerStack.addArrangedSubview(quitRow)
 

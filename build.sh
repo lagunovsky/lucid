@@ -76,14 +76,16 @@ CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 DAEMONS_DIR="$CONTENTS_DIR/Library/LaunchDaemons"
+FRAMEWORKS_DIR="$CONTENTS_DIR/Frameworks"
 
 echo "Assembling app bundle..."
 rm -rf "$APP_DIR"
-mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$DAEMONS_DIR"
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$DAEMONS_DIR" "$FRAMEWORKS_DIR"
 
 cp "$BUILD_DIR/Lucid" "$MACOS_DIR/Lucid"
 cp "$BUILD_DIR/$HELPER_NAME" "$MACOS_DIR/$HELPER_NAME"
 cp "Resources/$HELPER_NAME.plist" "$DAEMONS_DIR/$HELPER_NAME.plist"
+ditto "$BUILD_DIR/Sparkle.framework" "$FRAMEWORKS_DIR/Sparkle.framework"
 cp Sources/Lucid/Resources/Info.plist "$CONTENTS_DIR/Info.plist"
 cp Sources/Lucid/Resources/Credits.rtf "$RESOURCES_DIR/Credits.rtf"
 cp Sources/Lucid/Resources/AppIcon.icns "$RESOURCES_DIR/AppIcon.icns"
@@ -124,11 +126,18 @@ else
 fi
 
 echo "Signing with: $SIGN_ID"
-codesign --force --sign "$SIGN_ID" --options runtime "$TIMESTAMP" \
-    --identifier "$HELPER_NAME" \
-    "$MACOS_DIR/$HELPER_NAME"
-codesign --force --sign "$SIGN_ID" --options runtime "$TIMESTAMP" \
-    "$APP_DIR"
+sign() {
+    codesign --force --sign "$SIGN_ID" --options runtime "$TIMESTAMP" "$@"
+}
+# Inside out, as Sparkle's documentation lists it; the Downloader keeps its own entitlements
+SPARKLE="$FRAMEWORKS_DIR/Sparkle.framework/Versions/B"
+sign "$SPARKLE/XPCServices/Installer.xpc"
+sign --preserve-metadata=entitlements "$SPARKLE/XPCServices/Downloader.xpc"
+sign "$SPARKLE/Autoupdate"
+sign "$SPARKLE/Updater.app"
+sign "$FRAMEWORKS_DIR/Sparkle.framework"
+sign --identifier "$HELPER_NAME" "$MACOS_DIR/$HELPER_NAME"
+sign "$APP_DIR"
 
 echo "Build complete: $APP_DIR"
 

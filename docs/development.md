@@ -52,7 +52,7 @@ Test the helper from `/Applications/Lucid.app` (`--install`): the registration b
 
 ## Releasing
 
-Pushing a tag `vX.Y.Z` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml): it builds a universal binary, signs it with Developer ID, notarizes and staples it, and publishes `Lucid-X.Y.Z.dmg` as a GitHub release, with the `## X.Y.Z` section of [`CHANGELOG.md`](../CHANGELOG.md) as release notes, so add that section before tagging. The build number is the commit count.
+Pushing a tag `vX.Y.Z` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml): it builds a universal binary, signs it with Developer ID, notarizes and staples it, and publishes `Lucid-X.Y.Z.dmg` as a GitHub release, with the `## X.Y.Z` section of [`CHANGELOG.md`](../CHANGELOG.md) as release notes, so add that section before tagging. It also signs the disk image for Sparkle and attaches `appcast.xml`, which installed copies read to find the update. The build number is the commit count, and it is what Sparkle compares.
 
 ```bash
 git tag v1.0.0
@@ -68,10 +68,13 @@ The workflow needs these repository secrets:
 | `NOTARY_KEY_P8_BASE64` | An App Store Connect API key (`.p8`, Developer role), base64-encoded |
 | `NOTARY_KEY_ID` | The key's ID |
 | `NOTARY_ISSUER_ID` | The issuer ID shown above the list of keys |
+| `SPARKLE_ED_PRIVATE_KEY` | Sparkle's EdDSA private key, as `generate_keys -x` exports it |
+
+The Sparkle key pair was created with `.build/artifacts/sparkle/Sparkle/bin/generate_keys` and lives in the login keychain; its public half is `SUPublicEDKey` in `Info.plist`. Losing the private key means installed copies can't be updated any more, so keep a backup.
 
 To release from your own Mac instead, save notarization credentials once and run the same script:
 
 ```bash
 xcrun notarytool store-credentials lucid --key AuthKey_XXXX.p8 --key-id XXXX --issuer <issuer-id>
-NOTARY_PROFILE=lucid scripts/release.sh 1.0.0   # → dist/Lucid-1.0.0.dmg
+NOTARY_PROFILE=lucid scripts/release.sh 1.0.0   # → dist/Lucid-1.0.0.dmg, dist/appcast.xml
 ```

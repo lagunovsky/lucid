@@ -62,4 +62,6 @@ The rule is on by default; turn off **Overheat protection** if you manage coolin
 
 ## Updates
 
+Lucid updates itself with [Sparkle](https://sparkle-project.org). Once a day it reads `appcast.xml` from the latest GitHub release; when that lists a newer build, it offers to download the disk image, checks its EdDSA signature against the public key built into the app, and replaces itself. **Check for Updates…** in the panel checks right away.
+
 After you replace Lucid with a newer version, the helper from the previous version may still be running. The app compares versions when it connects; on a mismatch it asks the old helper to quit, and launchd starts the new one from the updated bundle.

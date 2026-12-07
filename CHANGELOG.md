@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 — 2026-12-07
+
+- Added: automatic updates. Lucid checks for a new version once a day and installs it in place; **Check for Updates…** in the panel checks right away. Versions up to 1.1.0 can't update themselves, so this one has to be installed by hand
+
 ## 1.1.0 — 2026-12-07
 
 - Fixed: when a timer, battery rule or charger disconnect turned Lucid off with the lid already closed, the Mac kept running. It now goes to sleep, as closing the lid would have done

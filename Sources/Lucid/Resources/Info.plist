@@ -28,5 +28,11 @@
     <string>NSApplication</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>SUFeedURL</key>
+    <string>https://github.com/lagunovsky/lucid/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>TyWmw0YQSTcESnSh/VFrmpL0pmqybGP2YnI/i1Psni0=</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
 </dict>
 </plist>

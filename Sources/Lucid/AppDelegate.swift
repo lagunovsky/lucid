@@ -21,6 +21,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         setupStatusItem()
         setupPopover()
         setupBindings()
+        _ = Updater.shared
         sleepManager.applicationDidFinishLaunching()
     }
 
