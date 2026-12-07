@@ -43,7 +43,15 @@ While active, Lucid checks the battery every 30 seconds:
 - **Low** (default 20%, adjustable 10–50%) — sleep is allowed when running on battery.
 - **Critical** (default 5%, adjustable 1–10%) — sleep is allowed even while charging.
 
-When a rule triggers, Lucid turns itself off. It doesn't force the Mac to sleep; the normal idle and lid-close behavior takes over.
+When a rule triggers, Lucid turns itself off. With the lid open, the normal idle sleep takes over. With the lid closed and no external display, Lucid puts the Mac to sleep right away: macOS decides on clamshell sleep only at the moment the lid closes, so on its own it would keep running. The same goes for a timer running out and for **Stop on power disconnect**.
+
+## Heat
+
+A closed lid traps heat: the keyboard deck no longer sheds it, and a fanless MacBook Air has nothing else to cool it. Inside a bag it gets worse quickly.
+
+Lucid doesn't read temperature sensors, which differ on every Mac model. It follows the thermal state macOS itself reports (`ProcessInfo.thermalState`), the same signal the system uses to throttle. With the lid closed and no external display, Lucid turns itself off and lets the Mac sleep when that state stays critical for two minutes, or serious for ten. A short load spike that the fans catch up with doesn't count, and neither does a brief dip while macOS throttles: the count restarts only after two minutes of cooler running. With the lid open, or in clamshell mode with an external display, someone is at the Mac and can see what is going on, so Lucid leaves it alone.
+
+The rule is on by default; turn off **Overheat protection** if you manage cooling yourself, for example with a fan control app.
 
 ## Security
 

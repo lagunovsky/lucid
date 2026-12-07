@@ -19,6 +19,7 @@ class SleepManager: ObservableObject {
     private var durationTimer: Timer?
     private var policyTimer: Timer?
     private var workspaceObservers: [NSObjectProtocol] = []
+    private var thermalObserver: NSObjectProtocol?
 
     /// Whether the display is currently supposed to be asleep, as decided by `reconcileDisplaySleep()`.
     private var displayShouldSleep = false
@@ -28,6 +29,16 @@ class SleepManager: ObservableObject {
 
     private var lidOpenedAt: Date?
 
+    // Overheat protection. Times are system uptime, which a clock change doesn't move.
+    // A load spike heats the Mac up until the fans catch up, so only sustained heat counts,
+    // and a short dip while macOS throttles doesn't restart the count.
+    private var seriousSince: TimeInterval?
+    private var criticalSince: TimeInterval?
+    private var coolingSince: TimeInterval?
+    private let seriousLimit: TimeInterval = 10 * 60
+    private let criticalLimit: TimeInterval = 2 * 60
+    private let cooldownPeriod: TimeInterval = 2 * 60
+
     /// Reused for every wake, as IOPMAssertionDeclareUserActivity allows.
     private var userActivityAssertion: IOPMAssertionID = 0
 
@@ -35,6 +46,7 @@ class SleepManager: ObservableObject {
         setupBindings()
         setupMonitorCallbacks()
         setupWakeObserver()
+        setupThermalObserver()
         startPolicyTimer()
     }
 
@@ -43,6 +55,9 @@ class SleepManager: ObservableObject {
         durationTimer?.invalidate()
         for observer in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        if let thermalObserver {
+            NotificationCenter.default.removeObserver(thermalObserver)
         }
     }
 
@@ -74,6 +89,7 @@ class SleepManager: ObservableObject {
                 }
                 self.appState.isLidClosed = value
                 self.reconcileDisplaySleep()
+                self.evaluateSleepPolicy()
             }
             .store(in: &cancellables)
 
@@ -149,6 +165,19 @@ class SleepManager: ObservableObject {
         })
     }
 
+    /// macOS reports how hard it is struggling with heat, the same way on every Mac model.
+    private func setupThermalObserver() {
+        thermalObserver = NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.evaluateSleepPolicy()
+            }
+        }
+    }
+
     /// The display is on again after a wake, so the previous decision no longer holds.
     /// Re-read every monitor and decide from scratch — the lid may have stayed closed the whole time.
     private func handleSystemWake() {
@@ -213,17 +242,55 @@ class SleepManager: ObservableObject {
         }
     }
 
-    func deactivateSleepPrevention() {
+    /// `sleepIfLidClosed`: for automatic stops (timer, battery, heat, charger unplugged). macOS
+    /// decides on clamshell sleep only when the lid closes, so turning prevention off under an
+    /// already closed lid would leave the Mac running.
+    func deactivateSleepPrevention(sleepIfLidClosed: Bool = false) {
         Task {
             let success = await helperClient.setSleepPrevention(enabled: false)
             if success {
                 markInactive()
                 logger.notice("Sleep prevention deactivated")
+                if sleepIfLidClosed && isRunningHeadless {
+                    await sleepSystemOnceAllowed()
+                }
             } else {
                 logger.error("Failed to deactivate sleep prevention")
                 appState.objectWillChange.send()
             }
         }
+    }
+
+    /// The lid is closed and no external display keeps the Mac in clamshell mode.
+    private var isRunningHeadless: Bool {
+        appState.isLidClosed && !appState.hasExternalDisplay
+    }
+
+    private func sleepSystemOnceAllowed() async {
+        // powerd hands the cleared setting to the kernel asynchronously, and until then the
+        // kernel refuses to sleep, and slower still on a Mac that is throttling for heat.
+        for _ in 0..<20 where Self.isSleepDisabledInKernel() {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        guard !appState.isActive, isRunningHeadless else { return }
+
+        let powerManagement = IOPMFindPowerManagement(kIOMainPortDefault)
+        defer { IOServiceClose(powerManagement) }
+        let result = IOPMSleepSystem(powerManagement)
+        if result == kIOReturnSuccess {
+            logger.notice("Lid is closed, putting the Mac to sleep")
+        } else {
+            logger.error("Failed to put the Mac to sleep: \(result)")
+        }
+    }
+
+    private static func isSleepDisabledInKernel() -> Bool {
+        let rootDomain = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard rootDomain != IO_OBJECT_NULL else { return false }
+        defer { IOObjectRelease(rootDomain) }
+        let value = IORegistryEntryCreateCFProperty(rootDomain, "SleepDisabled" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue()
+        return value as? Bool ?? false
     }
 
     private func reapplySleepPrevention() {
@@ -270,9 +337,7 @@ class SleepManager: ObservableObject {
     /// rather than from the event that happened to arrive. Called on every input change, so a
     /// lost or duplicated event cannot leave the display in the wrong state.
     private func reconcileDisplaySleep() {
-        let shouldSleep = appState.isActive
-            && appState.isLidClosed
-            && !appState.hasExternalDisplay
+        let shouldSleep = appState.isActive && isRunningHeadless
 
         guard shouldSleep != displayShouldSleep else { return }
         displayShouldSleep = shouldSleep
@@ -299,7 +364,7 @@ class SleepManager: ObservableObject {
             appState.activationEndTime = Date().addingTimeInterval(seconds)
             durationTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
                 Task { @MainActor in
-                    self?.deactivateSleepPrevention()
+                    self?.deactivateSleepPrevention(sleepIfLidClosed: true)
                 }
             }
         } else {
@@ -314,10 +379,48 @@ class SleepManager: ObservableObject {
             return
         }
 
-        deactivateSleepPrevention()
+        deactivateSleepPrevention(sleepIfLidClosed: true)
     }
 
-    func evaluateSleepPolicy() {
+    /// With an external display someone is working at the Mac and macOS keeps it awake in
+    /// clamshell mode anyway, so only a Mac running headless with the lid shut is watched.
+    private func updateOverheatTracking() {
+        guard appState.isActive, isRunningHeadless else {
+            seriousSince = nil
+            criticalSince = nil
+            coolingSince = nil
+            return
+        }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        let state = ProcessInfo.processInfo.thermalState
+        if state == .serious || state == .critical {
+            coolingSince = nil
+            if seriousSince == nil {
+                seriousSince = now
+                logger.notice("Running hot with the lid closed (thermal state \(state.rawValue))")
+            }
+        } else if seriousSince != nil {
+            let coolingStart = coolingSince ?? now
+            coolingSince = coolingStart
+            if now - coolingStart >= cooldownPeriod {
+                seriousSince = nil
+                coolingSince = nil
+                logger.notice("Cooled down with the lid closed")
+            }
+        }
+        criticalSince = state == .critical ? (criticalSince ?? now) : nil
+    }
+
+    private var isOverheating: Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let seriousSince, now - seriousSince >= seriousLimit { return true }
+        if let criticalSince, now - criticalSince >= criticalLimit { return true }
+        return false
+    }
+
+    private func evaluateSleepPolicy() {
+        updateOverheatTracking()
         guard appState.isActive else { return }
 
         let battery = appState.batteryLevel
@@ -329,17 +432,22 @@ class SleepManager: ObservableObject {
         // Priority 1: Critical threshold - allow sleep even when charging
         if battery <= critical {
             logger.warning("Battery critical (\(battery)%), deactivating sleep prevention")
-            deactivateSleepPrevention()
+            deactivateSleepPrevention(sleepIfLidClosed: true)
             return
         }
 
         // Priority 2: Low threshold - allow sleep if not on AC power
         if !isOnAC && !isCharging && battery <= low {
             logger.warning("Battery low (\(battery)%) and not charging, deactivating sleep prevention")
-            deactivateSleepPrevention()
+            deactivateSleepPrevention(sleepIfLidClosed: true)
             return
         }
 
+        // Priority 3: sustained overheating with the lid closed
+        if appState.overheatProtection && isOverheating {
+            logger.warning("Overheating with the lid closed, deactivating sleep prevention")
+            deactivateSleepPrevention(sleepIfLidClosed: true)
+        }
     }
 
     private func handlePowerConnected() {
@@ -354,7 +462,7 @@ class SleepManager: ObservableObject {
         guard appState.deactivateOnDisconnect else { return }
 
         if appState.isActive {
-            deactivateSleepPrevention()
+            deactivateSleepPrevention(sleepIfLidClosed: true)
         }
     }
 

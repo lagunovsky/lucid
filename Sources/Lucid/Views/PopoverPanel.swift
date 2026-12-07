@@ -18,6 +18,8 @@ class PopoverPanel: NSPanel {
         isMovable = false
         hidesOnDeactivate = false
         hasShadow = true
+        // The panel never activates the app, and AppKit hides tooltips in inactive apps
+        allowsToolTipsWhenApplicationIsInactive = true
     }
 
     // Close when clicking outside

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 — 2026-12-07
+
+- Fixed: when a timer, battery rule or charger disconnect turned Lucid off with the lid already closed, the Mac kept running. It now goes to sleep, as closing the lid would have done
+- Added: Overheat protection. With the lid closed and no external display, Lucid lets the Mac sleep if macOS reports sustained overheating (critical for two minutes, serious for ten). On by default
+- Fixed: ⌘W and ⌘Q didn't work in the About window since 1.0.3
+
 ## 1.0.3 — 2026-12-07
 
 - Fixed: an empty "Lucid Settings" window could open after a restart

@@ -60,6 +60,9 @@ class AppState: ObservableObject {
     @Published var deactivateOnDisconnect: Bool {
         didSet { UserDefaults.standard.set(deactivateOnDisconnect, forKey: "deactivateOnDisconnect") }
     }
+    @Published var overheatProtection: Bool {
+        didSet { UserDefaults.standard.set(overheatProtection, forKey: "overheatProtection") }
+    }
 
     // MARK: - UI State (persisted)
     var durationSectionExpanded: Bool {
@@ -93,6 +96,7 @@ class AppState: ObservableObject {
         self.activateAtLaunch = defaults.bool(forKey: "activateAtLaunch")
         self.activateOnPowerConnect = defaults.bool(forKey: "activateOnPowerConnect")
         self.deactivateOnDisconnect = defaults.bool(forKey: "deactivateOnDisconnect")
+        self.overheatProtection = defaults.object(forKey: "overheatProtection") as? Bool ?? true
     }
 
     var powerSourceText: String {

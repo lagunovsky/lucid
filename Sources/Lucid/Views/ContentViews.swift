@@ -80,6 +80,12 @@ struct SettingsContentView: View {
             Toggle("Prevent sleep at launch", isOn: $appState.activateAtLaunch)
             Toggle("Activate on power connect", isOn: $appState.activateOnPowerConnect)
             Toggle("Stop on power disconnect", isOn: $appState.deactivateOnDisconnect)
+            HStack(spacing: 4) {
+                Toggle("Overheat protection", isOn: $appState.overheatProtection)
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+                    .help("A closed lid makes cooling less effective. With the lid closed and no external display, Lucid lets the Mac sleep if it stays overheated: 2 minutes at a critical level or 10 at a serious one.")
+            }
 
             Divider()
                 .padding(.vertical, 4)

@@ -22,6 +22,7 @@ Most keep-awake apps rely on power assertions, the same mechanism `caffeinate` u
 - **Screen off when closed** — the built-in display goes dark as soon as you close the lid
 - **Timers** — 15 minutes to 12 hours, or until you turn it off
 - **Battery guard** — lets the Mac sleep at low battery, and at critical battery even while charging
+- **Overheat protection** — lets the Mac sleep if it overheats with the lid closed
 - **Fail-safe** — if Lucid quits or crashes, normal sleep comes back on its own
 - **Power-aware** — start when the charger is connected, stop when it's disconnected, launch at login
 
@@ -34,6 +35,8 @@ Most keep-awake apps rely on power assertions, the same mechanism `caffeinate` u
 3. Click the icon and choose **Install Helper…**. macOS opens System Settings → Login Items: turn on Lucid under "Allow in the Background". This is needed only once.
 
 Requires macOS 13 Ventura or later.
+
+A closed MacBook runs warmer than an open one. Keep it on a hard surface, not in a bag or under a blanket, while Lucid keeps it awake.
 
 ## Usage
 

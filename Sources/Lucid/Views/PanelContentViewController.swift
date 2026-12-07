@@ -47,7 +47,7 @@ class PanelContentViewController: NSViewController, ExpandableSectionDelegate {
     private var headerToggle: NSSwitch!
 
     private let durationContentHeight: CGFloat = 80
-    private let settingsContentHeight: CGFloat = 234
+    private let settingsContentHeight: CGFloat = 257
 
     override func loadView() {
         let container = NSView()
