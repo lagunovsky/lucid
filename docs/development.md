@@ -69,6 +69,7 @@ The workflow needs these repository secrets:
 | `NOTARY_KEY_ID` | The key's ID |
 | `NOTARY_ISSUER_ID` | The issuer ID shown above the list of keys |
 | `SPARKLE_ED_PRIVATE_KEY` | Sparkle's EdDSA private key, as `generate_keys -x` exports it |
+| `HOMEBREW_TAP_TOKEN` | Optional. A fine-grained token with Contents read and write on `lagunovsky/homebrew-apps`; with it the workflow points the Homebrew cask at the new release |
 
 The Sparkle key pair was created with `.build/artifacts/sparkle/Sparkle/bin/generate_keys` and lives in the login keychain; its public half is `SUPublicEDKey` in `Info.plist`. Losing the private key means installed copies can't be updated any more, so keep a backup.
 
